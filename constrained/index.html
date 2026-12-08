@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Constrained</title>
+<meta name="claude:search" content="A retro 1960s spy-cartoon learning game about operations research and logistics. You play a junior dispatcher at a family freight firm, beating a sabotaging rival by building linear and integer models, running Dijkstra, branch and bound and the transport method by hand, and writing GAMS code in a machine room. Flat mid-century comic art with thick ink outlines, dossiers and a pinboard map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app"><p class="boot">Loading the dossier…</p></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="js/solver.js"></script>
+<script src="js/art.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/content.js"></script>
+<script src="js/modes/dijkstra.js"></script>
+<script src="js/modes/lpgraph.js"></script>
+<script src="js/modes/modeldesk.js"></script>
+<script src="js/modes/bnb.js"></script>
+<script src="js/modes/transport.js"></script>
+<script src="js/modes/simplex.js"></script>
+<script src="js/modes/simplexexplain.js"></script>
+<script src="js/modes/location.js"></script>
+<script src="js/modes/spprc.js"></script>
+<script src="js/modes/tsp.js"></script>
+<script src="js/episodes/ep2.js"></script>
+<script src="js/episodes/ep6.js"></script>
+<script src="js/episodes/ep9.js"></script>
+<script src="js/episodes/ep10.js"></script>
+<script src="js/gams/interpreter.js"></script>
+<script src="js/gams/machineroom.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
