@@ -1,13 +1,13 @@
 /* Kranich Logistics — story content. All numbers are hand-checked textbook-style instances. */
 var Content = (function () {
   // C–G network: length c, travel time t
-  // Story reading: c = road length in km (Dijkstra), t = driving time in hours on Mila's time sheet (SPPRC).
+  // Story reading: c = road length in km (Dijkstra), t = driving time in minutes on Mila's tachograph (SPPRC; stylised city map).
   var CG = {
     nodes: { C: [0.84, 0.14], E: [0.16, 0.16], G: [0.5, 0.38], B: [0.14, 0.66], A: [0.5, 0.68], D: [0.84, 0.62], F: [0.52, 0.92] },
     edges: [['C', 'E', 4, 3], ['C', 'G', 2, 8], ['C', 'D', 6, 9], ['E', 'G', 3, 2], ['E', 'B', 2, 8], ['G', 'B', 2, 5], ['G', 'A', 2, 8], ['A', 'D', 1, 8], ['A', 'F', 5, 4], ['B', 'F', 3, 2], ['D', 'F', 1, 5]],
     names: { C: 'Crane Yard', E: 'Eastgate', G: 'Grand Plaza', B: 'Bridge St', A: 'Arsenal', D: 'Docks', F: 'Fernwood Clinic' },
-    units: { c: 'km', t: 'h' },
-    meaning: { c: 'road length in km', t: 'driving time in hours (Mila\'s time sheet)' },
+    units: { c: 'km', t: 'min' },
+    meaning: { c: 'road length in km', t: 'driving time in minutes (Mila\'s tachograph)' },
     roles: { C: 'Crane Yard, our depot (start)', F: 'Fernwood Clinic (target)' },
     labelLeft: { A: 1 }
   };
@@ -76,7 +76,7 @@ var Content = (function () {
       title: 'The Parcel', pin: [0.56, 0.2], reward: 400, cards: ['graph', 'dijkstra'], debriefBg: 'road',
       blurb: 'A medical parcel must cross the city now. AURA routed it through a closed tunnel.',
       teaches: 'Graphs · Dijkstra labels in km',
-      debrief: 'The insulin went Crane Yard → Grand Plaza → Arsenal → Docks → Fernwood Clinic (C → G → A → D → F): 2 + 2 + 1 + 1 = <b>6 km</b>, one km shorter than the obvious C → D → F (7 km). Each round you fixed the smallest temporary label, because nothing can undercut it when no road has negative length. You updated a label only when L(i) + c was strictly shorter ("!") and wrote "|" otherwise. Remember Mila\'s time sheet: the shortest route in km can still break a limit in <i>hours</i>. That comes back in Episode 9.',
+      debrief: 'The insulin went Crane Yard → Grand Plaza → Arsenal → Docks → Fernwood Clinic (C → G → A → D → F): 2 + 2 + 1 + 1 = <b>6 km</b>, one km shorter than the obvious C → D → F (7 km). Each round you fixed the smallest temporary label, because nothing can undercut it when no road has negative length. You updated a label only when L(i) + c was strictly shorter ("!") and wrote "|" otherwise. Remember Mila\'s tachograph: the shortest route in km can still break a limit in <i>minutes</i>. That comes back in Episode 9.',
       steps: [
         { type: 'talk', bg: 'mainframe', lines: [
           ['aura', 'smile', 'GOOD MORNING, KRANICH FREIGHT. ROUTE FOR MEDICAL PARCEL COMPUTED. CONFIDENCE: 112 %.'],
@@ -91,7 +91,7 @@ var Content = (function () {
         { type: 'mode', mode: 'dijkstra', cfg: { net: CG, start: 'C', target: 'F', note: 'The direct‑looking Crane Yard → Docks → Fernwood Clinic (C → D → F) is 6 + 1 = 7 km: fewer roads, but one km longer.' } },
         { type: 'talk', bg: 'road', lines: [
           ['mila', 'neutral', 'Six kilometres, nice work, rookie. But C‑G‑A‑D‑F crawls through the old town: four short roads, all of them slow.'],
-          ['mila', 'worried', 'On my time sheet those streets count 8 + 8 + 8 + 5 = <b>29 hours</b> of driving. My legal limit is <b>12 hours</b>. The shortest route in km is not always a route I can drive.'],
+          ['mila', 'worried', 'On my tachograph those streets count 8 + 8 + 8 + 5 = <b>29 minutes</b> of driving. I had only <b>12 minutes</b> left before my mandatory 45‑minute break. The shortest route in km is not always a route I can drive in one go.'],
           ['greta', 'neutral', 'Noted, Mila. We will need a method that respects your clock. One fire at a time.', 'office'],
           ['vane', 'smug', 'So Kranich hired a <i>human</i>. How quaint. AURA was supposed to sink them quietly.', 'tower'],
           ['vane', 'smug', 'No matter. Every constraint has a price, and I am the one who sets it.', 'tower']
@@ -128,14 +128,14 @@ var Content = (function () {
     },
     3: {
       title: 'Half a Truck', pin: [0.24, 0.5], reward: 800, cards: ['relax', 'bnb'],
-      blurb: 'AURA dispatched 2.5 trucks. Meanwhile a €37k (37 k€) budget must go to the right survival projects.',
+      blurb: 'AURA dispatched 2.5 trucks. Meanwhile a 37 k€ budget must go to the right survival projects.',
       teaches: 'Integer programs · LP relaxation · Branch & Bound',
-      debrief: 'The LP relaxation promised 31 k€ and was only a bound: it bought 13/21 of a project. Branch and bound turned that bound into a proof. Fund projects 2 and 3 (16 + 21 = 37 k€ invested) for an earning of <b>30 k€</b>, the best possible, because every other branch\'s bound F stayed at or below 30 k€.',
+      debrief: 'The LP relaxation promised 31.9 k€ (8 + 14 + 16·13/21) and was only a bound: it bought 13/21 of a project. Branch and bound turned that bound into a proof. Fund projects 2 and 3 (16 + 21 = 37 k€ invested) for an earning of <b>30 k€</b>, the best possible: every other branch ended with F ≤ 30 k€ (P10 29.2, P01 29.5, P00 29), while P0 at 30.4 still had to be opened (or cut by the rounding shortcut: whole k€ earnings, so at most 30). AURA\'s 2.5 trucks were the same disease: a relaxed answer taken as a plan.',
       steps: [
         { type: 'talk', bg: 'mainframe', lines: [
           ['aura', 'smile', 'DISPATCH COMPLETE: 2.5 TRUCKS TO DORTMUND. EFFICIENCY: MAXIMAL.'],
           ['mila', 'angry', 'Two and a half? Which half do I drive, the front or the back?', 'road'],
-          ['greta', 'worried', 'That is the small problem. The big one: we have <b>€37k</b> to invest before the quarter ends, and five projects that could save us. Each has a price w (in k€) and an earning u (in k€).', 'office'],
+          ['greta', 'worried', 'That is the small problem. The big one: we have <b>37 k€</b> to invest before the quarter ends, and five projects that could save us. Each has a price w (in k€) and an earning u (in k€).', 'office'],
           ['greta', 'neutral', 'Each project is all or nothing. Either we invest in it or we do not.', 'office'],
           ['prof', 'neutral', 'Integer programs. First solve the <b>LP relaxation</b>: allow fractions and fill the budget by best ratio u/w (k€ earned per k€ invested). That gives a bound <b>F</b> in k€, never a plan.', 'archive'],
           ['prof', 'smile', 'Then <b>branch</b> on the fractional project: x = 1 on one side, x = 0 on the other. <b>Prune</b> any node whose F cannot beat your best whole plan so far.', 'archive']
@@ -173,7 +173,7 @@ var Content = (function () {
     [2, 'The Price of Sabotage', [0.36, 0.26], 'Simplex tableau, ≥/= constraints, Big‑M, duality'],
     [5, 'Hidden Prices II', [0.82, 0.52], 'MODI on fresh instances'],
     [6, 'Ping‑Pong Gateway', [0.12, 0.3], 'Facility location (Spin Sports case)'],
-    [7, 'Warehouses of Saxony', [0.86, 0.72], 'UWLP → CWLP, Sol Petro B&B'],
+    [7, 'Warehouses of Saxony', [0.86, 0.72], 'UWLP → CWLP, capacities and single sourcing'],
     [8, 'Tariff War', [0.6, 0.6], 'Freight tariffs, SOS1/SOS2'],
     [9, 'Mila\'s Clock', [0.38, 0.78], 'Shortest path LP, SPPRC'],
     [10, 'Six Little Loops', [0.18, 0.82], 'TSP and subtours'],
@@ -186,9 +186,9 @@ var Content = (function () {
     lpmodel: { title: 'LP model', body: 'Decision variables (what we choose: pallets per offer), a linear objective (what we score: revenue in €), linear constraints (limits, each in one unit: spaces, tonnes) and non‑negativity. The base form is max cᵀx s.t. Ax ≤ b, x ≥ 0.', f: 'max F = 20x₁ + 30x₂     (€)\n  x₁ +  x₂ ≤ 5   (spaces)\n  x₁ + 3x₂ ≤ 9   (tonnes)\n  x₁, x₂ ≥ 0     (pallets)', pit: 'Without x ≥ 0 the model may "deliver" negative pallets.' },
     region: { title: 'Feasible region & graphical method', body: 'Each constraint is a half‑plane, and L(P) is their intersection: closed and convex. Every point in it is a load that fits. The iso‑revenue line joins loads with the same revenue in €; shift it in the improving direction. The last contact point is optimal, and one optimal solution is always a corner (extreme point).', f: 'corners of L(P) = basis solutions\npallets: (0,0) €0 · (5,0) €100\n         (3,2) €120 · (0,3) €90', pit: 'There are three possible outcomes: infeasible (empty L(P)), unbounded, or optimal.' },
     shadow: { title: 'Shadow prices (duals)', body: 'The dual value π<sub>i</sub> of a constraint is how much the optimum improves per extra unit of b<sub>i</sub>, measured in the objective\'s unit per the constraint\'s unit. It is 0 if the constraint is not a bottleneck. In GAMS it is the marginal <span class="mono">capa.M</span>. Pay for an extra unit only if it costs less than π.', f: 'pallets: π_space = 15 (€ per space)\n         π_ton   =  5 (€ per tonne)\nstrong duality: cᵀx* = bᵀy*\n  5·15 + 9·5 = 120', pit: 'It is only valid while the same corner stays optimal (in a range of b).' },
-    relax: { title: 'ILP & LP relaxation', body: 'Drop the integrality to get the LP relaxation. For a max‑problem z(ILP) ≤ z(LP); for a min‑problem z(ILP) ≥ z(LP). Rounding the relaxed solution is neither optimal nor guaranteed feasible.', f: 'knapsack LP: x4=x2=1, x3=13/21 → 31 k€', pit: '"This solution does not help!" A fraction of a project is no plan.' },
-    bnb: { title: 'Branch & Bound', body: 'Branch: split on a fractional variable (x=1 / x=0). Bound: F = N + S, the fixed part plus the relaxed potential. Prune when F ≤ the incumbent G<sup>max</sup> (max‑problem) or the node is infeasible. An integral relaxation becomes the new incumbent. Selection: FIFO, LIFO or best‑first.', f: 'G_max = 22 → 30 k€ (projects 2+3)', pit: 'Prune by bound only against an integer solution you actually have.' },
-    hitchcock: { title: 'Hitchcock transport problem', body: 'Supplies a<sub>i</sub>, demands d<sub>j</sub>, unit costs c<sub>ij</sub>. Minimise Σ c<sub>ij</sub> x<sub>ij</sub> such that rows ship their supply and columns get their demand. If Σa ≠ Σd, add a dummy node with cost 0.', f: 'min ΣΣ c_ij x_ij\nΣ_j x_ij = a_i,  Σ_i x_ij = d_j', pit: 'Greedy must ignore the 0‑cost dummy cells as long as possible.' },
+    relax: { title: 'ILP & LP relaxation', body: 'Drop the integrality to get the LP relaxation. For a max‑problem z(ILP) ≤ z(LP); for a min‑problem z(ILP) ≥ z(LP). Rounding the relaxed solution is neither optimal nor guaranteed feasible.', f: 'knapsack LP: x4 = x2 = 1, x3 = 13/21\n→ F = 22 + 16·13/21 ≈ 31.9 k€ (a bound, not a plan)', pit: '"This solution does not help!" A fraction of a project is no plan.' },
+    bnb: { title: 'Branch & Bound', body: 'Branch: split on a fractional variable (x=1 / x=0). Bound: F = N + S, the fixed part plus the relaxed potential. Prune when F ≤ the incumbent G<sup>max</sup> (max‑problem) or the node is infeasible. If every earning is a whole number, ⌊F⌋ ≤ G<sup>max</sup> is already enough (P0: 30.41 → at most 30). An integral relaxation becomes the new incumbent. Selection: FIFO, LIFO or best‑first.', f: 'G_max = 22 → 30 k€ (projects 2+3)', pit: 'Prune by bound only against an integer solution you actually have.' },
+    hitchcock: { title: 'Hitchcock transport problem', body: 'Supplies a<sub>i</sub>, demands d<sub>j</sub>, unit costs c<sub>ij</sub>. Minimise Σ c<sub>ij</sub> x<sub>ij</sub> such that rows ship their supply and columns get their demand. If Σa ≠ Σd, add a dummy node with cost 0.', f: 'min ΣΣ c_ij x_ij\nΣ_j x_ij = a_i,  Σ_i x_ij = d_j', pit: 'Greedy start (cheapest cell first) must leave the 0‑cost dummy cells until last; otherwise it "ships" the cheapest crates to nobody. Bakeries: NWC 460 €, Greedy 440 €, optimum 430 €.' },
     nwc: { title: 'North‑West‑Corner rule', body: 'Fill the top‑left free cell with the maximal amount, then move down if the row is exhausted or right if the column is filled. If both happen at once, move one way and place a 0: the degenerate basic cell.', f: 'basic cells = m + n − 1', pit: 'Forgetting the 0 cell makes the potentials impossible to compute.' },
     modi: { title: 'MODI (potentials)', body: 'For basic cells set c<sub>ij</sub> = u<sub>i</sub> + v<sub>j</sub>, with v₁ = 0. Evaluate the empty cells with f<sub>ij</sub> = u<sub>i</sub> + v<sub>j</sub> − c<sub>ij</sub>. If all f ≤ 0 the plan is optimal. Otherwise enter the cell with the largest f, follow the zig‑zag path with alternating +Δ/−Δ, where Δ = min over the −Δ cells.', f: 'f > 0 : saves €f per crate moved\nPractice: €460 → €440 → €430', pit: 'Some texts say "negative" in one place and "≤ 0" in another; f = 0 means an alternative optimum.' },
     gams: { title: 'GAMS skeleton', body: 'Sets → Parameters/Tables → Variables (the objective variable is always free) → Equations (declare, then define with ..) → Model → Solve … using lp/mip → Display .L / .M', f: 'solve m maximizing F using lp;\ndisplay F.l, x.l, capa.m;', pit: 'Use =E= =L= =G= instead of = <= >=, and finish every statement with ;' }

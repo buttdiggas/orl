@@ -233,7 +233,7 @@ G.modes.simplexExplain = function (root, cfg, api) {
       } },
     { n: 13, title: 'Shadow prices from the slack columns', check: 'pi', tab: { T: T2, markZ: [2, 3], piCols: true },
       fig: { cur: [3, 2], path: [[0, 0], [0, 3], [3, 2]], labels: true, shift: true },
-      cap: 'With 6 spaces instead of 5, the best corner moves to (4.5; 1.5): F = €135 = 120 + 15.',
+      cap: 'With 6 spaces instead of 5, the best corner moves to (4.5; 1.5): F = €135 = 120 + 15. Half pallets are the LP relaxation speaking: a shadow price is an LP quantity (Episode 3 deals with whole units).',
       text: function () {
         return math(['F row under s₁: 15  →  π₁ = €15 per pallet space', 'F row under s₂:  5  →  π₂ = €5 per tonne']) +
           why('F = 120 − 15s₁ − 5s₂. Forcing one space to stay empty (s₁ = 1) costs €15. The other way round: <b>one extra space earns €15</b>. Check with 6 spaces: new corner (4.5; 1.5), F = 20·4.5 + 30·1.5 = 90 + 45 = 135 (dotted line).') +

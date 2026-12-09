@@ -1,10 +1,28 @@
 /* Episode 6 — Ping-Pong Gateway: uncapacitated facility location with single sourcing (Spin Sports case),
    a Vane capacity rule (case question 4, an extension of the base model), then the Sol Petro UWLP
-   branch & bound with combinatorial bounds (M11). Load after content.js, modes/modeldesk.js
+   branch & bound with combinatorial bounds. Load after content.js, modes/modeldesk.js
    and modes/location.js. Numbers are checked in tests/ep6.test.js. */
 G.modeldesks.spin = {
   title: 'Spin Sports · European gateways',
   brief: 'Celluloid‑free balls from Shanghai. Three resellers can take full containers (Marseille, Bremerhaven, Felixstowe). Six markets, each served by exactly one reseller. Fees and transport in 1000 €/yr.',
+  primer: {
+    q: 'Which resellers should Spin Sports use, and which reseller serves which market, so that annual fees plus transport (in 1000 € per year) are as small as possible?',
+    idea: 'Write the model in four steps: information (sets and data), decisions, objective, constraints. The key line is the link: a reseller can serve a market only if it is used.',
+    terms: 'The building blocks of this model',
+    pre: '<li><b>i</b> = a reseller (Azur Sport = FRA, Kanal Sport = GER, Fit Albion = UK); <b>j</b> = a market (FRA, GER, UK, SEE, SWE, NEU).</li>' +
+      '<li><b>f<sub>i</sub></b> = annual fee for using reseller i, in 1000 €/yr. <b>c<sub>ij</sub></b> = annual cost of shipping market j\'s whole demand from reseller i, in 1000 €/yr (a lump sum, not per ball).</li>',
+    v: 'Here: y<sub>i</sub> (use reseller i: yes/no) and x<sub>ij</sub> (reseller i serves market j: yes/no).',
+    o: 'Here: total annual cost, fees plus transport, in 1000 €/yr.',
+    c: 'Here: the link between y and x, and "every market is served".'
+  },
+  steps: ['Pick the index sets (who is i, who is j).', 'Pick the parameters f<sub>i</sub> and c<sub>ij</sub> with their units.', 'Pick the decision variables and their values.', 'Pick the objective.', 'Pick the linking constraint.', 'Pick the "serve every market" constraint.'],
+  recap: {
+    title: 'Recap: the facility‑location model',
+    computed: 'min Σ<sub>i</sub> f<sub>i</sub>·y<sub>i</sub> + Σ<sub>i</sub>Σ<sub>j</sub> c<sub>ij</sub>·x<sub>ij</sub> (1000 €/yr) s.t. y<sub>i</sub> ≥ x<sub>ij</sub> ∀ i, j; Σ<sub>i</sub> x<sub>ij</sub> ≥ 1 ∀ j; y, x ∈ {0,1}. Next you solve it: the answer will be only Kanal Sport, 90 + 82 = 172.',
+    why: 'Fees push towards few resellers, transport towards many; the link makes the model pay a fee for every reseller it ships from.',
+    drill: '"Formulate the facility‑location problem": sets, parameters with units, binary variables, objective, link and assignment constraints.',
+    pit: 'Aggregated vs disaggregated link: Σ<sub>j</sub> x<sub>ij</sub> ≤ 6·y<sub>i</sub> is valid but has a weaker LP relaxation than y<sub>i</sub> ≥ x<sub>ij</sub>; Σ<sub>j</sub> x<sub>ij</sub> ≤ y<sub>i</sub> is simply wrong (one market per reseller).'
+  },
   slots: [
     { q: 'Step 1: which index sets?', ph: 'sets:     ???', show: function () { return 'sets:     A = {FRA, GER, UK}   resellers, index i\n          M = {FRA, GER, UK, SEE, SWE, NEU}   markets, index j'; }, opts: [
       ['A = {FRA, GER, UK} resellers (i) · M = {FRA, GER, UK, SEE, SWE, NEU} markets (j)', true, 'Two kinds of place: candidates that can be opened, and markets that must be served. FRA appears in both, in two roles.'],
@@ -16,7 +34,7 @@ G.modeldesks.spin = {
       ['c_ij = annual shipment cost · f_i = fee per market served', false, 'The fee is paid once per year for using the reseller, however many markets it serves. That is what makes it a fixed cost.']] },
     { q: 'Step 2: what do we decide?', ph: 'decide:   ???', show: function () { return 'decide:   y_i  ∈ {0,1}   1 iff reseller i is used\n          x_ij ∈ {0,1}   1 iff reseller i serves market j'; }, opts: [
       ['y_i ∈ {0,1} use reseller i · x_ij ∈ {0,1} reseller i serves market j', true, 'Binary x is the single‑sourcing assumption: each market goes wholly to one reseller.'],
-      ['y_i ∈ [0,1] continuous · x_ij ∈ {0,1}', false, 'AURA would open 0.04 of Kanal Sport and pay 4 % of the fee. A fraction of a contract does not exist: y must be binary.'],
+      ['y_i ∈ [0,1] continuous · x_ij ∈ {0,1}', false, 'Not the model we write. In this exact model y would still come out 0/1, because x is binary and y_i ≥ x_ij forces y_i = 1 for any reseller that serves a market. But using a reseller is a yes/no decision, so declare it binary: the moment x is relaxed (LP relaxation) or the link is aggregated to Σ_j x_ij ≤ 6·y_i, a continuous y turns fractional, e.g. 1/6 of a fee per market served.'],
       ['only y_i ∈ {0,1}', false, 'Then who serves SEE? Without x the model cannot say which market goes where, nor charge c_ij.'],
       ['x_ij ≥ 0 = balls shipped from i to j', false, 'That is a per‑unit transport model with multi‑sourcing. The case assigns each market to exactly one reseller, with lump‑sum c_ij.']] },
     { q: 'Step 3: what do we want?', ph: 'goal:     ???', show: function () { return 'goal:     Σ_i f_i·y_i + Σ_i Σ_j c_ij·x_ij → min'; }, opts: [
@@ -81,7 +99,7 @@ Content.episodes[6] = {
     { type: 'talk', bg: 'tower', lines: [
       ['vane', 'neutral', 'Ping‑pong balls. Keep them.'],
       ['vane', 'smug', 'NULLPUNKT is bidding for the real prize: <b>Sol Petro</b>\'s world network. Five supply regions, five markets. My bid: one plant in Africa, <b>11123</b> a year.'],
-      ['greta', 'neutral', 'Sol Petro wants our counter‑offer by six. Five regions, 1000 $ a year.', 'office'],
+      ['greta', 'neutral', 'Sol Petro wants our counter‑offer by six. Five supply regions, five markets, all costs in 1000 $ per year.', 'office'],
       ['prof', 'neutral', 'With assignments that is 2³⁰ plans. Too many to list. So: branch and bound. Decide y1 to y5 in order.', 'archive'],
       ['prof', 'smile', 'The bound K is simple arithmetic. Every market at its cheapest region <b>not yet closed</b>, plus the fees of regions already opened. Always expand the smallest K.', 'archive']
     ] },

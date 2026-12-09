@@ -11,9 +11,9 @@ G.modes.modeldesk = function (root, key, api) {
     var UI = Content.ui, P = D.primer || {};
     return UI.brief('modeldesk-' + key, {
       q: P.q || 'Which mathematical model describes this decision exactly?',
-      idea: 'Before any arithmetic, translate the story into three parts: what we choose, what we score, and what limits us. Each line must carry one clear unit.',
-      steps: ['Pick the decision variables.', 'Pick their allowed values.', 'Pick the objective.', 'Select every constraint, and only real ones.']
-    }) + UI.howto('modeldesk-terms', 'The three building blocks', '<ul>' +
+      idea: P.idea || 'Before any arithmetic, translate the story into three parts: what we choose, what we score, and what limits us. Each line must carry one clear unit.',
+      steps: D.steps || ['Pick the decision variables.', 'Pick their allowed values.', 'Pick the objective.', 'Select every constraint, and only real ones.']
+    }) + UI.howto('modeldesk-terms' + (P.terms ? '-' + key : ''), P.terms || 'The three building blocks', '<ul>' + (P.pre || '') +
       '<li><b>Decision variable</b>: a number <i>we choose</i>. ' + (P.v || '') + '</li>' +
       '<li><b>Objective</b>: the one number we maximise or minimise, in one unit. ' + (P.o || '') + '</li>' +
       '<li><b>Constraint</b>: a limit that must hold; both sides in the same unit. ' + (P.c || '') + '</li>' +
@@ -100,7 +100,7 @@ G.modeldesks = {
         ['min F = 20x₁ + 30x₂', false, 'Minimising revenue? Vane would love that plan.']] },
       { q: 'What limits us?', multi: true, ph: 'limits:   ???', show: function () { return 'limits:   x₁ +  x₂ ≤ 5    (pallet spaces)\n          x₁ + 3x₂ ≤ 9    (tonnes)'; }, opts: [
         ['x₁ + x₂ ≤ 5  (pallet spaces)', true, '', 'every pallet takes one of the 5 spaces.'],
-        ['x₁ + 3x₂ ≤ 9  (tonnes)', true, '', 'offer‑1 pallets weigh 1 t and offer‑2 pallets 3 t, with at most 9 t in total.'],
+        ['x₁ + 3x₂ ≤ 9  (tonnes)', true, '', 'light pallets (offer 1) weigh 1 t and heavy pallets (offer 2) 3 t, with at most 9 t in total.'],
         ['20x₁ + 30x₂ ≤ 9', false, 'This mixes euros with tonnes. Each constraint must keep to one unit.'],
         ['x₁ + x₂ = 7', false, 'That is AURA\'s booking. Nothing forces exactly 7, and 7 > 5 spaces anyway.'],
         ['3x₁ + x₂ ≤ 9', false, 'The weights are swapped: offer 1 is the light pallet (1 t).']] }

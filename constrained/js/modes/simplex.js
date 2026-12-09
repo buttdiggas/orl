@@ -1,6 +1,6 @@
 /* Field Ops: primal simplex tableau by hand in the standard textbook notation
    BV | x1 x2 | s1 s2 || b_i | θ_i with the F (z_j) row at the bottom.
-   Also G.modes.nonstandard: ≥ / = constraints, artificial variables, Big-M vs 2-phase (M2). */
+   Also G.modes.nonstandard: ≥ / = constraints, artificial variables, Big-M start tableau vs 2-phase (factory model). */
 
 /* ---------- exact fractions ---------- */
 G.Frac = (function () {
@@ -157,8 +157,8 @@ G.modes.simplex = function (root, cfg, api) {
   root.innerHTML = '<div class="fig smx" style="min-height:440px;padding:14px;overflow:auto;align-self:start"><div class="smx-legend" id="legend"></div><div id="tabs"></div>' +
     '<details' + (firstVisit ? ' open' : '') + '><summary>How to read the tableau</summary><ul>' +
     '<li><b>Columns</b> ' + T.names.map(function (s, j) { return '<b>' + s + '</b> = ' + meaning(j); }).join('; ') + '.</li>' +
-    '<li><b>BV</b> (basic variable) = the variable that row currently pays for. It takes the value in <b>b<sub>i</sub></b>. Every variable not listed as BV is 0.</li>' +
-    '<li><b>A number inside</b> = how much that row\'s BV drops when one unit of the column variable comes in' + (story.short ? ' (3 under x₂ in the s₂ row: one offer‑2 pallet uses 3 t).' : '.') + '</li>' +
+    '<li><b>BV</b> (basic variable) = the variable this row is solved for; its value is <b>b<sub>i</sub></b>. Every variable not listed as BV is 0.</li>' +
+    '<li><b>A number inside</b> = how much that row\'s BV drops when one unit of the column variable comes in' + (story.short ? ' (3 under x₂ in the s₂ row: one heavy pallet uses 3 t).' : '.') + '</li>' +
     '<li><b>F row</b> (z<sub>j</sub> row) = how much F would change per unit of that column, with the sign flipped: ' + (unit === '€' ? '−30 means "+€30 per unit"' : '−9 means "+9 per unit"') + '. Negative = bringing it in still pays. Bottom right = current F' + (unit ? ' in ' + unit : '') + '. At the end, the entries under s<sub>i</sub> are the multipliers π<sub>i</sub> (shadow prices).</li>' +
     '<li><b>θ<sub>i</sub></b> = b<sub>i</sub> ÷ entry in the pivot column, only for positive entries: how far the entering variable can grow before row i runs out' + (story.short ? ' (in pallets)' : '') + '. The smallest θ wins.</li></ul></details>' +
     '</div>' +
@@ -454,52 +454,66 @@ G.modes.simplex = function (root, cfg, api) {
   render();
 };
 
-/* ---------- mode: non-standard constraints (M2, conceptual) ---------- */
+/* ---------- mode: non-standard constraints (factory model: ≥ / = rows, Big-M start tableau, 2-phase row) ---------- */
 G.nonstdData = {
   c: [12, 8],
   A: [[4, 2], [2, 3], [5, 1], [1, 1], [-3, 1]],
   ops: ['<=', '<=', '<=', '>=', '='],
   b: [80, 100, 75, 10, 0],
   labels: ['NB1  4x₁ + 2x₂ ≤ 80   (parts manufacturing, h)', 'NB2  2x₁ + 3x₂ ≤ 100  (pre-assembly, h)', 'NB3  5x₁ +  x₂ ≤ 75   (final assembly, h)', 'NB4   x₁ +  x₂ ≥ 10   (Vane: minimum lot, items)', 'NB5        x₂ = 3x₁  (Vane: 3 B per A)'],
-  kinds: ['slack', 'slack', 'slack', 'surplus', 'art'],
+  kinds: ['slack', 'slack', 'slack', 'surplus', 'split'],
   baseOpt: 300
 };
 G.modes.nonstandard = function (root, cfg, api) {
-  var D = G.nonstdData, esc = api.esc, phase = 'alarm', k = 0, done = {}, picked = {};
+  var D = G.nonstdData, esc = api.esc, phase = 'alarm', k = 0, done = {}, picked = {}, tstep = 0;
   G._seen = G._seen || {};
   var firstVisit = !G._seen.nonstandard; G._seen.nonstandard = true;
   G.smxStyle();
-  var KIND = { slack: '+ s  (slack only)', surplus: '− s + k  (surplus + artificial)', art: '+ k  (artificial only)' };
-  var FORM = { slack: ['4x₁ + 2x₂ + s₁ = 80', '2x₁ + 3x₂ + s₂ = 100', '5x₁ + x₂ + s₃ = 75'], surplus: 'x₁ + x₂ − s₄ + k₁ = 10', art: '−3x₁ + x₂ + k₂ = 0' };
+  var KIND = { slack: '+ s  (slack only)', surplus: '− s + k  (surplus + artificial)', art: '+ k  (artificial only)', split: '2 × (+ s)  (split into two ≤ rows, + s each)' };
+  var FORM = { slack: ['4x₁ + 2x₂ + s₁ = 80', '2x₁ + 3x₂ + s₂ = 100', '5x₁ + x₂ + s₃ = 75'], surplus: 'x₁ + x₂ − s₄ + k₁ = 10', split: '3x₁ − x₂ + s₅ = 0<br>−3x₁ + x₂ + s₆ = 0' };
   var STORY = ['s₁ = unused parts‑manufacturing hours (80 at the start)', 's₂ = unused pre‑assembly hours (100 at the start)', 's₃ = unused final‑assembly hours (75 at the start)',
-    's₄ = items made <b>above</b> the minimum lot of 10 (a surplus). k₁ = 10 "paper items" that pretend the lot is already met', 'k₂ = a placeholder that holds the 3 : 1 ratio at the start (it starts at 0 and must stay 0)'];
+    's₄ = items made <b>above</b> the minimum lot of 10 (a surplus). k₁ = 10 "paper items" that pretend the lot is already met', 'x₂ = 3x₁ is the same as x₂ ≤ 3x₁ <i>and</i> x₂ ≥ 3x₁, i.e. 3x₁ − x₂ ≤ 0 and −3x₁ + x₂ ≤ 0. Both have b = 0, so plain slacks s₅ = s₆ = 0 are a legal start: no artificial needed'];
   var res = (typeof ORSolver !== 'undefined') ? ORSolver.solveLP({ sense: 'max', c: D.c, A: D.A, ops: D.ops, b: D.b }) : { status: 'optimal', x: [8, 24], obj: 288 };
+  // Big-M start tableau of the taught formulation (NB5 split, only NB4 needs k₁). Columns x1 x2 s1 s2 s3 s4 k1 s5 s6 | b
+  var COLS = ['x₁', 'x₂', 's₁', 's₂', 's₃', 's₄', 'k₁', 's₅', 's₆'];
+  var T0 = [['s₁', [4, 2, 1, 0, 0, 0, 0, 0, 0], 80], ['s₂', [2, 3, 0, 1, 0, 0, 0, 0, 0], 100], ['s₃', [5, 1, 0, 0, 1, 0, 0, 0, 0], 75],
+    ['k₁', [1, 1, 0, 0, 0, -1, 1, 0, 0], 10], ['s₅', [3, -1, 0, 0, 0, 0, 0, 1, 0], 0], ['s₆', [-3, 1, 0, 0, 0, 0, 0, 0, 1], 0]];
+  var RAW = ['−12', '−8', '0', '0', '0', '0', 'M', '0', '0', '0'], CLEAN = ['−12 − M', '−8 − M', '0', '0', '0', 'M', '0', '0', '0', '−10M'];
+  var P1 = ['−1', '−1', '0', '0', '0', '1', '0', '0', '0', '−10'];
+  var THETA = [20, 50, 15, 10, 0, null];
   var stmts = [
     ['Adds the penalty −M·k₁ to the objective, M "very large".', 'bigm'],
     ['First minimises k₁ + … + k_N; reaching 0 means a feasible start was found.', 'two'],
     ['Before the first pivot the z_j row must be "cleaned" in the k‑columns.', 'both'],
     ['If an artificial variable is still positive at the end, the original model is infeasible.', 'both'],
     ['Restarts the regular simplex on the original objective from the solution found.', 'two'],
-    ['On M2 its start row reads z_j(x₁) = −12 − M.', 'bigm']
+    ['On the factory model its start row reads z_j(x₁) = −12 − M.', 'bigm']
   ];
   var WHO = { bigm: 'Big‑M', two: '2‑phase', both: 'both' };
 
   root.innerHTML = '<div class="fig smx" style="min-height:440px;padding:14px;overflow:auto;align-self:start"><div id="model"></div>' +
-    '<details' + (firstVisit ? ' open' : '') + '><summary>How to read: slack, surplus, artificial</summary><ul>' +
+    '<details' + (firstVisit ? ' open' : '') + '><summary>How to read: slack, surplus, artificial, M</summary><ul>' +
     '<li><b>Slack s</b> (≤ rows): capacity left over, e.g. unused machine hours. At "produce nothing" it equals the full capacity, so it is a legal start.</li>' +
     '<li><b>Surplus s</b> (≥ rows): how far we are <b>above</b> the minimum, e.g. items beyond the 10‑item lot. It is subtracted (x₁ + x₂ − s₄ = 10). At "produce nothing" it would be −10: impossible, since s ≥ 0.</li>' +
     '<li><b>Artificial k</b>: a bookkeeping helper with no meaning in the factory. k₁ = 10 pretends 10 items already exist so the start is legal. Because they do not exist, k must reach 0 before the plan is real.</li>' +
-    '<li><b>Big‑M</b>: fine each paper item €M (huge) in the objective, so the simplex throws k out first. <b>2‑phase</b>: phase 1 only minimises the paper items to 0; phase 2 then maximises revenue from there.</li></ul></details>' +
+    '<li><b>Big‑M</b>: fine each paper item €M (huge) in the objective, so the simplex throws k out first. An entry like <span class="mono">−12 − M</span> is compared on the M part first: −12 − M is more negative than −8 − M only because the M parts tie. <b>2‑phase</b>: phase 1 only minimises the paper items to 0; phase 2 then maximises revenue from there.</li>' +
+    '<li><b>z<sub>j</sub> row</b>: as in the pallet tableau, a negative entry means "raising this variable still pays"; the most negative enters. The last cell is the objective value.</li></ul></details>' +
     '</div>' +
     '<div class="panel smx"><span class="tag red">Threat level T2 · Contract clauses</span><h2>Read the fine print</h2>' +
     '<details' + (firstVisit ? ' open' : '') + '><summary>What\'s going on</summary>' +
     '<p><b>The question:</b> the factory makes x₁ items of product A (€12 each) and x₂ items of B (€8 each) within three machine‑hour limits. Vane adds "at least 10 items" and "3 B per A". How do we even start the tableau, and what do the clauses cost in €?</p>' +
-    '<p><b>The idea:</b> the simplex needs a start where every basic variable is ≥ 0. A ≥ or = row has no such start, so we borrow an <b>artificial variable</b> k ("paper items") and then force it back to 0 with Big‑M or 2‑phase.</p>' +
-    '<p><b>What you\'ll do:</b></p><ol><li>Type the slack of the ≥ row at "produce nothing".</li><li>Choose slack / surplus + artificial / artificial for each row.</li><li>Sort statements: Big‑M or 2‑phase.</li><li>Find the new optimum and its price.</li></ol></details>' +
-
+    '<p><b>The idea:</b> the simplex needs a start where every basic variable is ≥ 0. A ≥ row has no such start, so we borrow an <b>artificial variable</b> k ("paper items") and then force it back to 0 with Big‑M or 2‑phase.</p>' +
+    '<p><b>What you\'ll do:</b></p><ol><li>Type the slack of the ≥ row at "produce nothing".</li><li>Choose slack / surplus + artificial / split for each row.</li><li>Big‑M start tableau: watch the z<sub>j</sub> row being cleaned, then clean the rest yourself, write the phase‑1 row, and do the first ratio test.</li><li>Follow the pivots to the new optimum; sort statements: Big‑M or 2‑phase.</li><li>Check the optimum by substitution and price the clauses in €.</li></ol></details>' +
     '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
   var model = root.querySelector('#model'), task = root.querySelector('#task'), fb = root.querySelector('#fb');
 
+  function tableau(zrow, zlabel, extra) {
+    if (!document.getElementById('ns-style')) { var st = document.createElement('style'); st.id = 'ns-style'; st.textContent = '.smx table.tb.ns td,.smx table.tb.ns th{padding:3px 6px;font-size:14px;min-width:0}.smx table.tb.ns input.num{width:3.2em;padding:2px 4px}'; document.head.appendChild(st); }
+    var h = '<div class="scroll"><table class="tb ns"><tr><th>BV</th>' + COLS.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '<th>b<sub>i</sub></th>' + (extra ? '<th>θ<sub>i</sub></th>' : '') + '</tr>';
+    T0.forEach(function (r, i) { h += '<tr><td>' + r[0] + '</td>' + r[1].map(function (v) { return '<td>' + String(v).replace('-', '−') + '</td>'; }).join('') + '<td>' + r[2] + '</td>' + (extra ? '<td>' + extra(i) + '</td>' : '') + '</tr>'; });
+    if (zrow) h += '<tr style="border-top:3px solid #1b1b1e"><td>' + zlabel + '</td>' + zrow.map(function (v) { return '<td style="white-space:nowrap">' + v + '</td>'; }).join('') + (extra ? '<td></td>' : '') + '</tr>';
+    return h + '</table></div>';
+  }
   function drawModel() {
     var h = '<h3>Factory plan + Vane\'s clauses</h3><pre class="mono" style="background:#fff;border:2px solid #1b1b1e;padding:10px;border-radius:6px;overflow-x:auto;margin:0 0 8px">max z = 12x₁ + 8x₂   (€)\n' + D.labels.join('\n') + '\nx₁, x₂ ≥ 0</pre>' +
       '<div class="smx-legend"><b>Legend</b> · x₁ = items of A (€12) · x₂ = items of B (€8) · NB = constraint (Nebenbedingung) · s = slack (≤) or surplus (≥) · k = artificial, must end at 0 · z in €</div>';
@@ -507,14 +521,32 @@ G.modes.nonstandard = function (root, cfg, api) {
     D.labels.forEach(function (_, i) {
       var kd = done[i] ? D.kinds[i] : null;
       h += '<tr><td>' + (i + 1) + '</td><td>' + (kd ? KIND[kd].split('  ')[0] : '?') + '</td><td style="text-align:left">' + (kd ? (kd === 'slack' ? FORM.slack[i] : FORM[kd]) : '…') + '</td><td>' +
-        (kd ? (kd === 'slack' ? 's' + '₁₂₃'[i] + ' = ' + D.b[i] + ' h' : kd === 'surplus' ? 'k₁ = 10' : 'k₂ = 0') : '') + '</td></tr>';
+        (kd ? (kd === 'slack' ? 's' + '₁₂₃'[i] + ' = ' + D.b[i] + ' h' : kd === 'surplus' ? 'k₁ = 10' : 's₅ = 0<br>s₆ = 0') : '') + '</td></tr>';
     });
     h += '</table></div>';
-    if (phase === 'result' || phase === 'done') {
-      h += '<h3 style="margin-top:14px">Textbook Big‑M path (M2)</h3><p class="mono" style="font-size:14px">(0;0) z=0 → (0;0) degenerate, s₅ leaves → (2.5;7.5) z=90, k₁ gone → … → (8;24) z=288</p>';
+    if (phase === 'path' || phase === 'method' || phase === 'bind' || phase === 'z' || phase === 'result') {
+      h += '<h3 style="margin-top:14px">Big‑M path on the factory model</h3><p class="mono" style="font-size:14px">(0;0) z = −10M → x₁ in, s₅ out (θ = 0, degenerate): still (0;0) → x₂ in, k₁ out: (2.5;7.5) z = 90 → s₄ in, s₁ out: (8;24) z = 288 → one more degenerate pivot (s₅ in, s₆ out), then every z<sub>j</sub> ≥ 0: optimal.</p>';
     }
     model.innerHTML = h;
   }
+  // a + b·M parser for the typed z-row entries ("-8-M", "−M − 8", "M", "-10M", "0")
+  function parseM(s) {
+    s = String(s || '').replace(/[−–]/g, '-').replace(/\s+/g, '').replace(/·|\*/g, '').toLowerCase();
+    if (!s) return null;
+    var terms = s.match(/[+-]?[^+-]+/g), a = 0, b = 0;
+    if (!terms || terms.join('') !== s.replace(/^\+/, '') && terms.join('') !== s) return null;
+    for (var i = 0; i < terms.length; i++) {
+      var t = terms[i];
+      if (/m$/.test(t)) { var q = t.slice(0, -1); if (q === '' || q === '+') b += 1; else if (q === '-') b -= 1; else if (isFinite(+q)) b += +q; else return null; }
+      else if (isFinite(+t)) a += +t; else return null;
+    }
+    return [a, b];
+  }
+  function eqM(s, a, b) { var p = parseM(s); return p && Math.abs(p[0] - a) < 1e-9 && Math.abs(p[1] - b) < 1e-9; }
+  function inp(id, label) { return '<label style="display:inline-block;margin:4px 10px 4px 0">' + label + ' = <input class="num" id="' + id + '" aria-label="' + label.replace(/<[^>]+>/g, '') + '" style="width:6em"></label>'; }
+  function val(id) { return task.querySelector('#' + id).value; }
+  function mark(id, good) { task.querySelector('#' + id).style.background = good ? '#e6f2e2' : '#fbe7e2'; }
+
   function render() {
     drawModel();
     if (phase === 'alarm') {
@@ -527,11 +559,60 @@ G.modes.nonstandard = function (root, cfg, api) {
         phase = 'kind'; render();
       };
     } else if (phase === 'kind') {
-      task.innerHTML = '<p><b>Step 2 · Base form.</b> For <b>NB' + (k + 1) + '</b> (<span class="mono">' + esc(D.labels[k].slice(5)) + '</span>): what do you add to turn it into an equation with a feasible start value?</p><div class="opts">' +
+      task.innerHTML = '<p><b>Step 2 · Base form.</b> For <b>NB' + (k + 1) + '</b> (<span class="mono">' + esc(D.labels[k].slice(5)) + '</span>): what do you add to turn it into equation(s) with a feasible start value?</p><div class="opts">' +
         Object.keys(KIND).map(function (q) { return '<button class="opt" data-k="' + q + '">' + KIND[q] + '</button>'; }).join('') + '</div>';
       task.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { kind(b.dataset.k, b); }; });
+    } else if (phase === 'tab') {
+      var steps = [
+        '<p><b>Step 3 · I do: the Big‑M start tableau.</b> The basis is s₁, s₂, s₃, k₁, s₅, s₆: produce nothing, k₁ = 10 paper items. Big‑M maximises 12x₁ + 8x₂ − M·k₁, so the raw z<sub>j</sub> row is −c: −12, −8, and <b>+M</b> under k₁.</p>' + tableau(RAW, 'z<sub>j</sub> raw'),
+        '<p><b>Cleaning.</b> k₁ is basic, so its z<sub>j</sub> entry must be 0. Subtract <b>M × the k₁ row</b> (1, 1, 0, 0, 0, −1, 1, 0, 0 | 10) from the raw row. Column x₁: −12 − M·1 = <b>−12 − M</b>.</p>' + tableau(['<b>−12 − M</b>', '?', '0', '0', '0', '?', '0', '0', '0', '?'], 'z<sub>j</sub>')
+      ];
+      task.innerHTML = '<span class="tag teal">I do</span>' + steps[tstep] + '<div class="row"><button class="btn" id="nx">Next ▸</button></div>';
+      task.querySelector('#nx').onclick = function () { tstep++; if (tstep >= steps.length) phase = 'clean'; api.fb(fb, '', ''); render(); };
+    } else if (phase === 'clean') {
+      task.innerHTML = '<span class="tag teal">We do · clean the rest</span><p>Same rule, entry minus M × the k₁ row entry: x₂ has 1 in the k₁ row, s₄ has −1, the right‑hand side is 10. Write M as the letter M, e.g. <span class="mono">−5 − 2M</span>.</p>' +
+        tableau(['−12 − M', '?', '0', '0', '0', '?', '0', '0', '0', '?'], 'z<sub>j</sub>') +
+        '<div>' + inp('zx2', 'z(x₂)') + inp('zs4', 'z(s₄)') + inp('zb', 'value') + '</div><button class="btn" id="ok">Check</button>';
+      task.querySelector('#ok').onclick = function () {
+        var g1 = eqM(val('zx2'), -8, -1), g2 = eqM(val('zs4'), 0, 1), g3 = eqM(val('zb'), 0, -10);
+        mark('zx2', g1); mark('zs4', g2); mark('zb', g3);
+        if (!(g1 && g2 && g3)) { api.mistake(); return api.fb(fb, !g1 ? 'z(x₂) = −8 − M·1.' : !g2 ? 'z(s₄) = 0 − M·(−1) = +M: the surplus column gets a plus.' : 'value = 0 − M·10 = −10M: the 10 paper items are fined M each.', 'bad'); }
+        api.fb(fb, 'Cleaned row: −12 − M, −8 − M, 0, 0, 0, M, 0, 0, 0 | −10M. The M parts tie under x₁ and x₂, so the € parts decide: <b>x₁ enters</b> (−12 − M is the most negative).', 'good');
+        phase = 'p1'; render();
+      };
+    } else if (phase === 'p1') {
+      task.innerHTML = '<span class="tag teal">We do · the same start in 2‑phase</span><p>Phase 1 ignores the € and only minimises the paper items: min k₁, i.e. max −k₁. Its raw row has +1 under k₁ and 0 elsewhere; cleaning subtracts <b>1 × the k₁ row</b>. Type the phase‑1 row.</p>' +
+        '<div>' + inp('px1', 'x₁') + inp('px2', 'x₂') + inp('ps4', 's₄') + inp('pb', 'value') + '</div><button class="btn" id="ok">Check</button>';
+      task.querySelector('#ok').onclick = function () {
+        var w = [['px1', -1], ['px2', -1], ['ps4', 1], ['pb', -10]], bad = 0;
+        w.forEach(function (p) { var g = eqM(val(p[0]), p[1], 0); mark(p[0], g); if (!g) bad++; });
+        if (bad) { api.mistake(); return api.fb(fb, 'Entry = 0 − 1 × (k₁ row entry): x₁ → 0 − 1, x₂ → 0 − 1, s₄ → 0 − (−1), value → 0 − 10.', 'bad'); }
+        api.fb(fb, 'Phase‑1 row: −1, −1, 0, 0, 0, 1, 0, 0, 0 | −10. It is exactly the <b>M part</b> of the Big‑M row. Phase 1 pivots until this row reaches value 0 (k₁ = 0), then phase 2 restarts with the € objective.', 'good');
+        phase = 'theta'; render();
+      };
+    } else if (phase === 'theta') {
+      task.innerHTML = '<span class="tag teal">You do · first ratio test</span><p>x₁ enters. θ<sub>i</sub> = b<sub>i</sub> ÷ (x₁ entry), <b>only for positive entries</b>; type <span class="mono">-</span> where there is no ratio.</p>' +
+        tableau(CLEAN, 'z<sub>j</sub>', function (i) { return '<input class="num" id="t' + i + '" aria-label="theta row ' + (i + 1) + '" style="width:3.4em">'; }) +
+        '<p>Which variable leaves?</p><div class="opts">' + ['s₃', 'k₁', 's₅', 's₆'].map(function (s) { return '<button class="opt" data-l="' + s + '">' + s + ' leaves</button>'; }).join('') + '</div>';
+      task.querySelectorAll('[data-l]').forEach(function (b) {
+        b.onclick = function () {
+          var bad = [];
+          THETA.forEach(function (t, i) {
+            var s = String(task.querySelector('#t' + i).value).trim().replace(/[−–]/g, '-'), g = t === null ? (s === '-' || s === '' || s === '—') : (s !== '' && Math.abs(+s - t) < 1e-9);
+            task.querySelector('#t' + i).style.background = g ? '#e6f2e2' : '#fbe7e2'; if (!g) bad.push(i);
+          });
+          if (bad.length) { api.mistake(); var i0 = bad[0], r = T0[i0]; return api.fb(fb, 'Row ' + r[0] + ': ' + (THETA[i0] === null ? 'the x₁ entry is ' + String(r[1][0]).replace('-', '−') + ' ≤ 0, so no ratio (type -).' : r[2] + ' ÷ ' + r[1][0] + ' = ' + THETA[i0] + '.'), 'bad'); }
+          if (b.dataset.l !== 's₅') { api.mistake(); b.classList.add('no'); return api.fb(fb, 'The smallest θ leaves: θ = 0 in row s₅ (0 ÷ 3), smaller than 10 (k₁) and 15 (s₃). Row s₆ has no ratio.', 'bad'); }
+          api.fb(fb, 'θ = 20, 50, 15, 10, 0, –. <b>s₅ leaves with θ = 0</b>: a degenerate step. x₁ enters at value 0, so the point stays (0; 0) and z stays −10M. Only the basis changes, which unlocks the next pivot.', 'good');
+          phase = 'path'; render();
+        };
+      });
+    } else if (phase === 'path') {
+      task.innerHTML = '<span class="tag teal">The rest of the path</span><p>After the degenerate step the cleaned row reads z(x₂) = −12 − (4/3)M, so <b>x₂ enters</b>. Ratio test: 24, 27.27, 28.13, <b>7.5</b> (k₁ row): <b>k₁ leaves</b>. x₁ + x₂ = 10 with x₂ = 3x₁ gives <b>(2.5; 7.5), z = 12·2.5 + 8·7.5 = 90</b>. The paper items are gone, the plan is real, and M drops out of every basic value.</p>' +
+        '<p>Then s₄ enters (z = −9), s₁ leaves (machine hours of NB1 used up): <b>(8; 24), z = 288</b>. One more degenerate pivot swaps s₅ and s₆; after it every z<sub>j</sub> ≥ 0. The full path is now shown with the model.</p><div class="row"><button class="btn" id="nx">Next ▸ Big‑M or 2‑phase?</button></div>';
+      task.querySelector('#nx').onclick = function () { phase = 'method'; api.fb(fb, '', ''); render(); };
     } else if (phase === 'method') {
-      task.innerHTML = '<p><b>Step 3 · Big‑M or 2‑phase?</b> Both push the paper items k out of the basis. Sort each statement.</p>' +
+      task.innerHTML = '<p><b>Step 4 · Big‑M or 2‑phase?</b> Both push the paper items k out of the basis. Sort each statement.</p>' +
         stmts.map(function (s, i) {
           return '<div class="slot" style="margin:8px 0;padding:8px"><div style="margin-bottom:6px">' + s[0] + '</div><div class="row">' +
             Object.keys(WHO).map(function (w) { return '<button class="opt" style="padding:6px 10px;min-height:36px" data-s="' + i + '" data-w="' + w + '"' + (picked[i] ? ' disabled' : '') + '>' + WHO[w] + '</button>'; }).join('') + '</div></div>';
@@ -541,7 +622,7 @@ G.modes.nonstandard = function (root, cfg, api) {
         b.onclick = function () { method(i, b.dataset.w, b); };
       });
     } else if (phase === 'bind') {
-      task.innerHTML = '<p><b>Step 4 · The new optimum.</b> NB5 fixes x₂ = 3x₁: every A comes with three B. Substitute it into NB1–NB3 (machine hours). Which constraint stops x₁ first?</p><div class="opts">' +
+      task.innerHTML = '<p><b>Step 5 · Check the optimum by substitution.</b> NB5 fixes x₂ = 3x₁: every A comes with three B. Substitute it into NB1–NB3 (machine hours). Which constraint stops x₁ first?</p><div class="opts">' +
         ['NB1: 4x₁ + 6x₁ ≤ 80 h', 'NB2: 2x₁ + 9x₁ ≤ 100 h', 'NB3: 5x₁ + 3x₁ ≤ 75 h'].map(function (s, i) { return '<button class="opt" data-b="' + i + '">' + s + '</button>'; }).join('') + '</div>';
       task.querySelectorAll('[data-b]').forEach(function (b) { b.onclick = function () { bind(+b.dataset.b, b); }; });
     } else if (phase === 'z') {
@@ -550,31 +631,34 @@ G.modes.nonstandard = function (root, cfg, api) {
         var v = G.Frac.parse(task.querySelector('#z').value);
         if (!v || Math.abs(v.num - res.obj) > 1e-3) { api.mistake(); return api.fb(fb, 'z = €12 · 8 items + €8 · 24 items.', 'bad'); }
         phase = 'result'; render();
-        api.fb(fb, 'z = 96 + 192 = <b>€' + res.obj + '</b>. AURA\'s solver agrees: x = (' + res.x.join('; ') + '), z = ' + res.obj + '. Without the clauses it was €' + D.baseOpt + ': Vane\'s fine print costs <b>€' + (D.baseOpt - res.obj) + '</b>.', 'good');
+        api.fb(fb, 'z = 96 + 192 = <b>€' + res.obj + '</b>, the same corner the Big‑M path reached. AURA\'s solver agrees: x = (' + res.x.join('; ') + '), z = ' + res.obj + '. Without the clauses it was €' + D.baseOpt + ': Vane\'s fine print costs <b>€' + (D.baseOpt - res.obj) + '</b>.', 'good');
       };
     } else if (phase === 'result') {
-      task.innerHTML = '<span class="tag">Recap</span><p><b>Answer:</b> the old optimum (5; 30) has x₂ = 6x₁, so it breaks NB5. With k₁ as scaffolding the simplex walks to <b>(8; 24): 8 A + 24 B, z = €' + res.obj + '</b>, €' + (D.baseOpt - res.obj) + ' less than before. Once k₁ leaves the basis it never comes back.</p>' +
+      task.innerHTML = '<span class="tag">Recap</span><p><b>Answer:</b> the old optimum (5; 30) has x₂ = 6x₁, so it breaks NB5. With k₁ as scaffolding the simplex walks (0;0) → (0;0) → (2.5; 7.5) → <b>(8; 24): 8 A + 24 B, z = €' + res.obj + '</b>, €' + (D.baseOpt - res.obj) + ' less than before. Once k₁ leaves the basis it never comes back.</p>' +
         '<p><b>Why it works:</b> k only makes the start legal. Big‑M\'s huge fine (or phase 1) drives every k to 0, and from then on the simplex walks real corners only.</p>' +
-        '<p><b>Typical exercise:</b> bring ≥ / = constraints into base form (− s + k, + k), write the start tableau, clean the z<sub>j</sub> row in the k‑columns, then run Big‑M or phase 1 for a pivot or two. Also: "what does a positive k at the end mean?" (the model is infeasible).</p>' +
-        '<p><b>Classic pitfall:</b> treating a surplus like a slack and starting with s₄ = −10, or forgetting to clean the z<sub>j</sub> row (add M·k‑row, or the k‑rows in phase 1) before the first pivot.</p>' +
+        '<p><b>Typical exercise:</b> bring ≥ / = constraints into base form (− s + k; for = either + k or two ≤ rows), write the start tableau, clean the z<sub>j</sub> row in the k‑columns, then run Big‑M or phase 1 for a pivot or two. Also: "what does a positive k at the end mean?" (the model is infeasible).</p>' +
+        '<p><b>Classic pitfall:</b> treating a surplus like a slack and starting with s₄ = −10, or forgetting to clean the z<sub>j</sub> row (subtract M × the k‑row, or the k‑rows in phase 1) before the first pivot. And a θ of 0 is legal: a degenerate step, not an error.</p>' +
         '<button class="btn" id="nx">Continue ▸</button>';
       task.querySelector('#nx').onclick = function () { api.done(); };
     }
   }
   function kind(q, btn) {
     var want = D.kinds[k];
+    if (want === 'split' && q === 'art') {
+      api.fb(fb, 'Also legal: one artificial k₂ = 0 would hold the start too. Here we take the cheaper route that needs no second artificial: <b>split</b> the = row into two ≤ rows with b = 0. ' + STORY[k] + '.', 'good');
+      done[k] = true; k++; phase = 'tab'; tstep = 0; return render();
+    }
     if (q !== want) {
       api.mistake(); btn.classList.add('no');
       var why = want === 'slack' ? 'A ≤ row with b ≥ 0: the slack (unused hours) starts at ' + D.b[k] + ' h, already feasible. No helper needed.' :
         want === 'surplus' ? 'A ≥ row: subtract a surplus s₄ (items above 10). At "produce nothing" that gives s₄ = −10, so an artificial k₁ must carry the start value: k₁ = 10 paper items.' :
-        'An = row has no room for slack or surplus: any s would loosen the 3 : 1 rule. Only an artificial k₂ can hold the start, and it must reach 0.';
+        'One slack alone would loosen the 3 : 1 rule (it would allow x₂ &lt; 3x₁). But x₂ = 3x₁ is two ≤ rows at once: 3x₁ − x₂ ≤ 0 and −3x₁ + x₂ ≤ 0, each with its own slack.';
       return api.fb(fb, why, 'bad');
     }
     done[k] = true;
-    var note = want === 'art' ? ' (The textbook solution takes another legal route: split = into 3x₁ − x₂ ≤ 0 and −3x₁ + x₂ ≤ 0. Both have b = 0, so plain slacks s₅, s₆ start at 0, and only NB4 needs k₁.)' : '';
-    api.fb(fb, 'NB' + (k + 1) + ': ' + KIND[want] + '. ' + STORY[k] + '.' + note, 'good');
+    api.fb(fb, 'NB' + (k + 1) + ': ' + KIND[want] + '. ' + STORY[k] + '.' + (want === 'split' ? ' So only NB4 needs an artificial: k₁.' : ''), 'good');
     k++;
-    if (k >= D.labels.length) phase = 'method';
+    if (k >= D.labels.length) { phase = 'tab'; tstep = 0; }
     render();
   }
   function method(i, w, btn) {
@@ -591,14 +675,17 @@ G.modes.nonstandard = function (root, cfg, api) {
   }
   function bind(i, btn) {
     if (i !== 0) { api.mistake(); btn.classList.add('no'); return api.fb(fb, i === 1 ? 'NB2 allows x₁ ≤ 100/11 ≈ 9.09 items. Is there a tighter one?' : 'NB3 allows x₁ ≤ 75/8 ≈ 9.38 items. Is there a tighter one?', 'bad'); }
-    api.fb(fb, 'NB1: 10 h per A‑plus‑three‑B set, 80 h available → x₁ ≤ 8, the tightest of 8, 9.09 and 9.38.', 'good');
+    api.fb(fb, 'NB1: 10 h per A‑plus‑three‑B set, 80 h available → x₁ ≤ 8, the tightest of 8, 9.09 and 9.38. That is why s₁ left the basis in the last real pivot.', 'good');
     phase = 'z'; render();
   }
   root.querySelector('#hint').onclick = function () {
-    if (phase === 'result') return;
+    if (phase === 'result' || phase === 'tab' || phase === 'path') return api.fb(fb, 'Nothing to guess here: press the button and follow the arithmetic.', '');
     api.hint();
     var msg = phase === 'alarm' ? 's₄ = −10 + x₁ + x₂ with x₁ = x₂ = 0.' :
-      phase === 'kind' ? '≤ with b ≥ 0 → slack. ≥ → surplus plus artificial. = → artificial only.' :
+      phase === 'kind' ? '≤ with b ≥ 0 → slack. ≥ → surplus plus artificial. = → two ≤ rows (here both have b = 0, so plain slacks work), or one artificial.' :
+      phase === 'clean' ? 'New entry = raw entry − M × (k₁ row entry). Raw: x₂ −8, s₄ 0, value 0. k₁ row: x₂ 1, s₄ −1, b 10.' :
+      phase === 'p1' ? 'Raw phase‑1 row: 0 everywhere, 1 under k₁. Subtract the k₁ row (1, 1, 0, 0, 0, −1, 1, 0, 0 | 10).' :
+      phase === 'theta' ? 'x₁ column: 4, 2, 5, 1, 3, −3. b: 80, 100, 75, 10, 0, 0. Divide where the entry is positive; the smallest ratio leaves.' :
       phase === 'method' ? 'Big‑M: one objective with −M·k. 2‑phase: phase 1 minimises Σk, phase 2 uses the real objective. Both clean the z_j row and both detect infeasibility via a leftover k.' :
       phase === 'bind' ? 'Divide: 80/10, 100/11, 75/8. The smallest bound binds.' : phase === 'z' ? 'z = 12x₁ + 8x₂.' : '';
     api.fb(fb, msg, '');

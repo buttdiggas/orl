@@ -149,30 +149,30 @@
     var net = cfg.net, ids = Object.keys(net.nodes).sort(), L = new Labeller(net, cfg.start, cfg.rmax), NM = net.names || {};
     var phase = 'select', cur = null, queue = [], row = null, rows = [], domPick = false, answer = null, typed = { c: '', t: '' };
     function nm(v) { return NM[v] ? NM[v] + ' (' + v + ')' : v; }
-    function kmh(l) { return l.c + ' km, ' + l.t + ' h'; }
+    function kmh(l) { return l.c + ' km, ' + l.t + ' min'; }
     function route(p) { return p.map(function (v) { return NM[v] || v; }).join(' → '); }
     function stg() { return Math.min(rows.length, 2); } // step 1: I show you · step 2: together · step 3+: alone
     var R = cfg.rmax;
     root.innerHTML = '<div class="fig e9-fig" style="min-height:420px"><svg></svg></div><div class="panel"><span class="tag">Field Ops · SPPRC labelling</span>' +
       '<h2>' + (cfg.title || 'Shortest ' + cfg.start + ' → ' + cfg.target + ' path, R<sup>max</sup> = ' + R) + '</h2>' +
       Edu.brief('spprc-label',
-        'What is the shortest route from ' + nm(cfg.start) + ' to ' + nm(cfg.target) + ' (in km) that Mila can drive within her legal limit of R<sup>max</sup> = ' + R + ' driving hours?',
-        'Like Dijkstra, we grow partial routes one road at a time. But each partial route carries <b>two</b> numbers, km and hours, so we may only throw a route away if another one to the same crossing is no worse in <b>both</b>.',
-        ['Take the cheapest partial route out of the list U and move it to P (step a).', 'Extend it along every road leaving its end crossing (its "forward star"). Work out the new label: km + road km, hours + road hours.',
-          'Strike the extension if it is a <b>cycle</b>, goes <b>over ' + R + ' h</b>, or is <b>dominated</b>. Otherwise it goes into U.', 'When U is empty, pick the shortest label that reached ' + nm(cfg.target) + '.']) +
+        'What is the shortest route from ' + nm(cfg.start) + ' to ' + nm(cfg.target) + ' (in km) that Mila can drive within the R<sup>max</sup> = ' + R + ' driving minutes she has left before her mandatory break?',
+        'Like Dijkstra, we grow partial routes one road at a time. But each partial route carries <b>two</b> numbers, km and minutes, so we may only throw a route away if another one to the same crossing is no worse in <b>both</b>.',
+        ['Take the cheapest partial route out of the list U and move it to P (step a).', 'Extend it along every road leaving its end crossing (its "forward star"). Work out the new label: km + road km, minutes + road minutes.',
+          'Strike the extension if it is a <b>cycle</b>, goes <b>over ' + R + ' min</b>, or is <b>dominated</b>. Otherwise it goes into U.', 'When U is empty, pick the shortest label that reached ' + nm(cfg.target) + '.']) +
       Edu.howto('spprc-label', 'labels, dominance and U / P',
-        '<p><b>Label</b> <span class="e9-key">(9, 10)</span> = this partial route is <b>9 km</b> long and has put <b>10 h</b> on Mila\'s time sheet so far. A road tag <span class="e9-key">(2,2)</span> on the map means the road is 2 km long and takes 2 h to drive.</p>' +
+        '<p><b>Label</b> <span class="e9-key">(9, 10)</span> = this partial route is <b>9 km</b> long and has put <b>10 min</b> on Mila\'s time sheet so far. A road tag <span class="e9-key">(2,2)</span> on the map means the road is 2 km long and takes 2 min to drive.</p>' +
         '<p><b>Path name</b> <span class="e9-key">(B;E;C)</span> = the crossings in driving order: ' + route(['B', 'E', 'C']) + '.</p>' +
-        '<p><b>Dominance</b> (min‑task): label T dominates S at the same crossing if T has <b>≤ km and ≤ hours</b>. Then S can go: whatever Mila drives after that crossing adds the same km and hours to both, so S can never overtake T.</p>' +
-        '<p><b>Why keep both when neither wins?</b> On the real map two routes reach Bridge St (B) from Crane Yard: C→E→B = <span class="e9-key">(6,11)</span> and C→E→G→B = <span class="e9-key">(9,10)</span>. The first is 3 km shorter, the second 1 h faster: neither is ≤ in both, so both must stay. ' +
-        'Drop (9,10) because it is "longer" and you lose Fernwood Clinic: the last road B–F adds 3 km, 2 h, so (6,11) becomes 13 h, over the limit, while (9,10) becomes (12,12), the only legal route.</p>' +
+        '<p><b>Dominance</b> (min‑task): label T dominates S at the same crossing if T has <b>≤ km and ≤ minutes</b>. Then S can go: whatever Mila drives after that crossing adds the same km and minutes to both, so S can never overtake T.</p>' +
+        '<p><b>Why keep both when neither wins?</b> On the real map two routes reach Bridge St (B) from Crane Yard: C→E→B = <span class="e9-key">(6,11)</span> and C→E→G→B = <span class="e9-key">(9,10)</span>. The first is 3 km shorter, the second 1 min faster: neither is ≤ in both, so both must stay. ' +
+        'Drop (9,10) because it is "longer" and you lose Fernwood Clinic: the last road B–F adds 3 km, 2 min, so (6,11) becomes 13 min, over the limit, while (9,10) becomes (12,12), the only legal route.</p>' +
         '<p><b>U</b> = unprocessed: partial routes found but not yet extended (<span style="color:' + TOM + ';font-weight:700">red</span> labels on the map). <b>P</b> = useful: routes already extended (<span style="color:' + DPET + ';font-weight:700">dark</span> labels). Standard selection rule: fewest km first; on a tie, the alphabetically first path.</p>' +
-        '<p><b>Struck</b> extensions: ✗ cycle (a crossing twice; only elementary paths count), ✗ infeasible (hours &gt; R<sup>max</sup> = ' + R + '), ✗ dominated.</p>') +
+        '<p><b>Struck</b> extensions: ✗ cycle (a crossing twice; only elementary paths count), ✗ infeasible (minutes &gt; R<sup>max</sup> = ' + R + '), ✗ dominated.</p>') +
       '<div id="task"></div><div class="fb" id="fb"></div>' +
       '<div class="row" style="align-items:flex-start;margin-top:12px;gap:16px"><div style="flex:1;min-width:170px"><h3>U · unprocessed</h3><div class="opts" id="U"></div></div>' +
       '<div style="flex:1;min-width:170px"><h3>P · useful</h3><div class="opts" id="P"></div></div></div>' +
       '<h3 style="margin-top:14px">Step log</h3>' +
-      Edu.howto('spprc-log', 'the step log', '<p>One row per step a)+b). <b>selected</b> = the path moved from U to P. <b>forward star</b> = every one‑road extension with its label (km, h): ✓ = kept in U, <s>struck</s> = discarded with the reason. <b>U after / P after</b> = the two lists at the end of the step. This is exactly the table a typical exercise asks for.</p>') +
+      Edu.howto('spprc-log', 'the step log', '<p>One row per step a)+b). <b>selected</b> = the path moved from U to P. <b>forward star</b> = every one‑road extension with its label (km, min): ✓ = kept in U, <s>struck</s> = discarded with the reason. <b>U after / P after</b> = the two lists at the end of the step. This is exactly the table a typical exercise asks for.</p>') +
       '<div class="scroll"><table class="tb" id="log"></table></div>' +
       '<div class="row" style="margin-top:12px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
     var svg = root.querySelector('svg'), fb = root.querySelector('#fb'), task = root.querySelector('#task');
@@ -199,7 +199,7 @@
       // legend (bottom right)
       var lw = 222, lx = W - lw - 8, ly = H - 86;
       o += '<g font-size="11.5"><rect x="' + lx + '" y="' + ly + '" width="' + lw + '" height="78" rx="4" fill="#fff" stroke="' + INK + '" stroke-width="1.5" opacity=".94"/>' +
-        txt(lx + 8, ly + 16, 'road (2,2) = 2 km, 2 h', { fs: 11.5, fw: 400 }) +
+        txt(lx + 8, ly + 16, 'road (2,2) = 2 km, 2 min', { fs: 11.5, fw: 400 }) +
         txt(lx + 8, ly + 33, '(6,5) red = label in U', { fs: 11.5, fill: TOM }) +
         txt(lx + 8, ly + 50, '(6,5) dark = label in P', { fs: 11.5, fill: DPET }) +
         txt(lx + 8, ly + 67, 'yellow = start · teal = goal', { fs: 11.5, fw: 400 }) + '</g>';
@@ -211,7 +211,7 @@
       root.querySelector('#U').innerHTML = L.U.length ? L.U.map(function (l, k) { return '<button class="opt" data-u="' + k + '"' + (phase === 'select' && stg() > 0 ? '' : ' disabled') + '>' + lab(l) + '</button>'; }).join('') : '<span class="muted">{ }</span>';
       root.querySelector('#P').innerHTML = L.P.length ? L.P.map(function (l) { return '<div class="opt" style="cursor:default;background:#d9efe9">' + lab(l) + '</div>'; }).join('') : '<span class="muted">{ }</span>';
       root.querySelectorAll('[data-u]').forEach(function (b) { b.onclick = function () { select(L.U[+b.dataset.u]); }; });
-      var h = '<tr><th>Step</th><th>selected</th><th>forward star (km, h)</th><th>U after</th><th>P after</th></tr>';
+      var h = '<tr><th>Step</th><th>selected</th><th>forward star (km, min)</th><th>U after</th><th>P after</th></tr>';
       rows.concat(row && phase === 'ext' ? [row] : []).forEach(function (r) {
         h += '<tr><td>' + r.step + '</td><td>' + r.sel + '</td><td style="text-align:left">' + (r.ext.join('<br>') || '–') + '</td><td>' + (r.U ? '{' + r.U.join(', ') + '}' : '…') + '</td><td>' + (r.P ? '{' + r.P.join(', ') + '}' : '…') + '</td></tr>';
       });
@@ -222,10 +222,10 @@
       var v = L.node(x), r = L.reasons(x), al = L.alive(v);
       return [
         '<b>Cycle?</b> ' + (r.cycle ? v + ' is already on ' + key(cur.path) + ': yes, a cycle.' : v + ' is not on ' + key(cur.path) + ' yet: no.'),
-        '<b>Legal?</b> ' + x.t + ' h ' + (x.t > R ? '&gt; ' + R + ' h: no, over the limit.' : '≤ ' + R + ' h: yes.'),
+        '<b>Legal?</b> ' + x.t + ' min ' + (x.t > R ? '&gt; ' + R + ' min: no, over the limit.' : '≤ ' + R + ' min: yes.'),
         '<b>Dominated?</b> ' + (!al.length ? 'no label at ' + v + ' yet: nothing to compare with.' : al.map(function (l) {
           var dom = dominates(l, x);
-          return lab(l) + (dom ? ' has ≤ km (' + l.c + ' ≤ ' + x.c + ') and ≤ h (' + l.t + ' ≤ ' + x.t + '): it dominates.' : ' is ' + (l.c > x.c ? 'longer (' + l.c + ' &gt; ' + x.c + ' km)' : 'slower (' + l.t + ' &gt; ' + x.t + ' h)') + ': no dominance.');
+          return lab(l) + (dom ? ' has ≤ km (' + l.c + ' ≤ ' + x.c + ') and ≤ minutes (' + l.t + ' ≤ ' + x.t + '): it dominates.' : ' is ' + (l.c > x.c ? 'longer (' + l.c + ' &gt; ' + x.c + ' km)' : 'slower (' + l.t + ' &gt; ' + x.t + ' min)') + ': no dominance.');
         }).join(' '))
       ];
     }
@@ -234,7 +234,7 @@
       if (phase === 'select') {
         var nx = L.next();
         if (s === 0) {
-          task.innerHTML = Edu.stage(0) + '<p><b>Step a)</b> U holds ' + L.U.map(lab).join(', ') + ': Mila standing at ' + nm(cfg.start) + ', 0 km driven, 0 h on the sheet. ' +
+          task.innerHTML = Edu.stage(0) + '<p><b>Step a)</b> U holds ' + L.U.map(lab).join(', ') + ': Mila standing at ' + nm(cfg.start) + ', 0 km driven, 0 min on the sheet. ' +
             'It is the only (and so the cheapest) label, so it is selected and moves from U to P.</p><button class="btn" id="nx">Next ▸ move ' + key(nx.path) + ' to P</button>';
           task.querySelector('#nx').onclick = function () { select(nx); };
         } else if (s === 1) {
@@ -244,7 +244,7 @@
       } else if (phase === 'ext') {
         var x = queue[0], v = L.node(x), al = L.alive(v), r = L.reasons(x), k = primary(r);
         var head = '<p><b>Step b)</b> Forward star of ' + lab(cur) + ': extension ' + (queue.length > 1 ? '(' + queue.length + ' left)' : '(last one)') + '</p>' +
-          '<div class="e9-box">Road ' + nm(L.node(cur)) + ' → ' + nm(v) + ': <b>' + x.arc.c + ' km, ' + x.arc.t + ' h</b><br>Labels already at ' + v + ': ' + (al.map(function (l) { return lab(l); }).join(' · ') || 'none') + '</div>';
+          '<div class="e9-box">Road ' + nm(L.node(cur)) + ' → ' + nm(v) + ': <b>' + x.arc.c + ' km, ' + x.arc.t + ' min</b><br>Labels already at ' + v + ': ' + (al.map(function (l) { return lab(l); }).join(' · ') || 'none') + '</div>';
         if (s === 0) {
           var cs = checks(x);
           task.innerHTML = Edu.stage(0) + head + '<div class="e9-box"><div class="big">' + key(x.path) + ' = (' + cur.c + ' + ' + x.arc.c + ', ' + cur.t + ' + ' + x.arc.t + ') = (' + x.c + ',' + x.t + ')</div>' +
@@ -252,12 +252,12 @@
             '<button class="btn" id="nx">Next ▸ ' + (k === 'keep' ? 'put ' + key(x.path) + ' into U' : 'strike ' + key(x.path)) + '</button>';
           task.querySelector('#nx').onclick = function () { decide(k, r.dominated ? r.dominated[0] : undefined, true); };
         } else {
-          var inp = '( <input class="num e9n" id="ic" inputmode="numeric" aria-label="km" value="' + typed.c + '"> km , <input class="num e9n" id="it" inputmode="numeric" aria-label="hours" value="' + typed.t + '"> h )';
+          var inp = '( <input class="num e9n" id="ic" inputmode="numeric" aria-label="km" value="' + typed.c + '"> km , <input class="num e9n" id="it" inputmode="numeric" aria-label="minutes" value="' + typed.t + '"> min )';
           task.innerHTML = Edu.stage(s) + head +
             '<div class="e9-box"><div class="big">' + key(x.path) + ' = ' + (s === 1 ? '(' + cur.c + ' + ' + x.arc.c + ', ' + cur.t + ' + ' + x.arc.t + ') = ' : '') + inp + '</div>' +
-            (s === 1 ? '<ol class="e9-scaf"><li><b>Cycle?</b> Is ' + v + ' already on ' + key(cur.path) + '?</li><li><b>Legal?</b> Are the new hours ≤ ' + R + '?</li><li><b>Dominated?</b> Is a label at ' + v + ' ≤ in km <i>and</i> ≤ in hours?</li></ol>' : '<div class="muted" style="font-size:13px">Type the new label, then judge it. A cycle needs no arithmetic.</div>') + '</div>' +
+            (s === 1 ? '<ol class="e9-scaf"><li><b>Cycle?</b> Is ' + v + ' already on ' + key(cur.path) + '?</li><li><b>Legal?</b> Are the new minutes ≤ ' + R + '?</li><li><b>Dominated?</b> Is a label at ' + v + ' ≤ in km <i>and</i> ≤ in minutes?</li></ol>' : '<div class="muted" style="font-size:13px">Type the new label, then judge it. A cycle needs no arithmetic.</div>') + '</div>' +
             (domPick ? '<p style="margin-top:10px"><b>Dominated by which label at ' + v + '?</b></p><div class="row">' + al.map(function (l, q) { return '<button class="btn small ghost" data-d="' + q + '">' + lab(l) + '</button>'; }).join('') + '<button class="btn small ghost" data-d="x">← back</button></div>'
-              : '<div class="row" style="margin-top:10px"><button class="btn" data-k="keep">Keep → U</button><button class="btn ghost" data-k="cycle">✗ Cycle</button><button class="btn ghost" data-k="infeasible">✗ Infeasible (h &gt; ' + R + ')</button><button class="btn ghost" data-k="dominated">✗ Dominated by…</button></div>');
+              : '<div class="row" style="margin-top:10px"><button class="btn" data-k="keep">Keep → U</button><button class="btn ghost" data-k="cycle">✗ Cycle</button><button class="btn ghost" data-k="infeasible">✗ Infeasible (minutes &gt; ' + R + ')</button><button class="btn ghost" data-k="dominated">✗ Dominated by…</button></div>');
           ['ic', 'it'].forEach(function (id) { var e = task.querySelector('#' + id); e.oninput = function () { typed[id === 'ic' ? 'c' : 't'] = e.value.trim(); }; });
           task.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { decide(b.dataset.k); }; });
           task.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { if (b.dataset.d === 'x') { domPick = false; return render(); } decide('dominated', al[+b.dataset.d]); }; });
@@ -271,8 +271,8 @@
       } else {
         task.innerHTML = '<p class="mono" style="font-size:18px">' + (answer ? 'Best feasible path: ' + lab(answer) : 'No feasible path.') + '</p>' +
           Edu.recap({
-            what: answer ? 'the shortest legal route ' + route(answer.path) + ' = <b>' + answer.c + ' km</b> using <b>' + answer.t + ' h</b> of Mila\'s ' + R + ' h, found in ' + rows.length + ' steps.' : 'no route stays within ' + R + ' h.',
-            why: 'a label is struck only if another label at the same crossing is ≤ in km and in hours; every continuation adds the same to both, so the optimum is never thrown away, and cycles and overtime can never become legal again.',
+            what: answer ? 'the shortest legal route ' + route(answer.path) + ' = <b>' + answer.c + ' km</b> using <b>' + answer.t + ' min</b> of Mila\'s ' + R + ' min, found in ' + rows.length + ' steps.' : 'no route stays within ' + R + ' min.',
+            why: 'a label is struck only if another label at the same crossing is ≤ in km and in minutes; every continuation adds the same to both, so the optimum is never thrown away, and cycles and overtime can never become legal again.',
             drill: 'the labelling table: list each step\'s selected path, its forward star with (length, consumption), mark cycle / infeasible / dominated, keep U and P up to date, then filter the best s–t path.',
             pit: 'striking a longer but faster label, e.g. (9,10) against (6,11). Dominance needs ≤ in <b>every</b> resource; "shorter" alone is not enough. The other classic: extending a label that is already over R<sup>max</sup>.'
           }) + '<button class="btn" id="fin">Continue ▸</button>';
@@ -296,20 +296,20 @@
     }
     function why(r, x) {
       var v = L.node(x);
-      if (r.cycle) return key(x.path) + ' visits ' + nm(v) + ' twice: a <b>cycle</b>. Driving in a circle only adds km and hours; only elementary paths count.';
-      if (r.infeasible) return key(x.path) + ' needs ' + x.t + ' h &gt; R<sup>max</sup> = ' + R + ' h: <b>infeasible</b>. Mila would be driving illegally, and more roads only add hours.';
+      if (r.cycle) return key(x.path) + ' visits ' + nm(v) + ' twice: a <b>cycle</b>. Driving in a circle only adds km and minutes; only elementary paths count.';
+      if (r.infeasible) return key(x.path) + ' needs ' + x.t + ' min &gt; R<sup>max</sup> = ' + R + ' min: <b>infeasible</b>. Mila would be driving illegally, and more roads only add minutes.';
       var d = r.dominated[0];
-      return lab(d) + ' reaches ' + nm(v) + ' with ≤ km (' + d.c + ' ≤ ' + x.c + ') <i>and</i> ≤ h (' + d.t + ' ≤ ' + x.t + '): <b>dominated</b>. Anything Mila drives after ' + v + ' adds the same to both, so ' + key(x.path) + ' can never win.';
+      return lab(d) + ' reaches ' + nm(v) + ' with ≤ km (' + d.c + ' ≤ ' + x.c + ') <i>and</i> ≤ min (' + d.t + ' ≤ ' + x.t + '): <b>dominated</b>. Anything Mila drives after ' + v + ' adds the same to both, so ' + key(x.path) + ' can never win.';
     }
     function decide(kind, d, shown) {
       var x = queue[0], v = L.node(x), r = L.reasons(x), ok, msg;
       if (!shown && kind !== 'cycle' && !domPick) { // the label must be typed first
         var tc = Number(typed.c), tt = Number(typed.t);
-        if (typed.c === '' || typed.t === '') return api.fb(fb, 'First type the new label: km and hours of ' + key(x.path) + '.', 'bad');
+        if (typed.c === '' || typed.t === '') return api.fb(fb, 'First type the new label: km and minutes of ' + key(x.path) + '.', 'bad');
         if (tc !== x.c || tt !== x.t) {
           api.mistake();
-          return api.fb(fb, 'Label check: ' + key(cur.path) + ' has ' + kmh(cur) + '; the road ' + L.node(cur) + '→' + v + ' adds ' + x.arc.c + ' km and ' + x.arc.t + ' h. ' +
-            (tc !== x.c ? 'km: ' + cur.c + ' + ' + x.arc.c + ' = ?' : 'hours: ' + cur.t + ' + ' + x.arc.t + ' = ?') + ' Add km to km and hours to hours.', 'bad');
+          return api.fb(fb, 'Label check: ' + key(cur.path) + ' has ' + kmh(cur) + '; the road ' + L.node(cur) + '→' + v + ' adds ' + x.arc.c + ' km and ' + x.arc.t + ' min. ' +
+            (tc !== x.c ? 'km: ' + cur.c + ' + ' + x.arc.c + ' = ?' : 'minutes: ' + cur.t + ' + ' + x.arc.t + ' = ?') + ' Add km to km and minutes to minutes.', 'bad');
         }
       }
       if (kind === 'dominated' && !d) {
@@ -323,8 +323,8 @@
         api.mistake(); domPick = false;
         if (kind === 'keep') msg = 'Strike it. ' + why(r, x);
         else if (kind === 'cycle') msg = nm(v) + ' is not on ' + key(cur.path) + ' yet: no cycle.';
-        else if (kind === 'infeasible') msg = x.t + ' h ≤ ' + R + ' h: still legal for Mila.';
-        else msg = lab(d) + ' vs (' + x.c + ',' + x.t + '): ' + (d.c > x.c ? 'it is longer (' + d.c + ' &gt; ' + x.c + ' km)' : 'it takes longer (' + d.t + ' &gt; ' + x.t + ' h)') + '. Dominance needs ≤ in <b>both</b> km and hours, otherwise both labels stay.';
+        else if (kind === 'infeasible') msg = x.t + ' min ≤ ' + R + ' min: still legal for Mila.';
+        else msg = lab(d) + ' vs (' + x.c + ',' + x.t + '): ' + (d.c > x.c ? 'it is longer (' + d.c + ' &gt; ' + x.c + ' km)' : 'it takes longer (' + d.t + ' &gt; ' + x.t + ' min)') + '. Dominance needs ≤ in <b>both</b> km and minutes, otherwise both labels stay.';
         render();
         return api.fb(fb, msg, 'bad');
       }
@@ -356,14 +356,14 @@
       var best = L.alive(cfg.target).sort(byCost)[0];
       if (l.c > best.c) { api.mistake(); return api.fb(fb, lab(best) + ' is ' + best.c + ' km, shorter than ' + l.c + ' km, and also legal.', 'bad'); }
       answer = l; phase = 'done';
-      api.fb(fb, 'Filtered: ' + lab(l) + ', i.e. ' + route(l.path) + ' in ' + kmh(l) + '. Every other extension towards ' + cfg.target + ' was a cycle, over ' + R + ' h or dominated.', 'good');
+      api.fb(fb, 'Filtered: ' + lab(l) + ', i.e. ' + route(l.path) + ' in ' + kmh(l) + '. Every other extension towards ' + cfg.target + ' was a cycle, over ' + R + ' min or dominated.', 'good');
       render();
     }
     root.querySelector('#hint').onclick = function () {
       api.hint();
       var m = '';
       if (phase === 'select') m = 'Next by the rule: ' + lab(L.next()) + '.';
-      else if (phase === 'ext') { var x = queue[0], r = L.reasons(x), k = primary(r); m = 'New label = (' + cur.c + ' + ' + x.arc.c + ', ' + cur.t + ' + ' + x.arc.t + ') = (' + x.c + ',' + x.t + '). ' + (k === 'keep' ? 'No cycle, within ' + R + ' h, and no label at ' + L.node(x) + ' is ≤ in both: keep it.' : why(r, x)); }
+      else if (phase === 'ext') { var x = queue[0], r = L.reasons(x), k = primary(r); m = 'New label = (' + cur.c + ' + ' + x.arc.c + ', ' + cur.t + ' + ' + x.arc.t + ') = (' + x.c + ',' + x.t + '). ' + (k === 'keep' ? 'No cycle, within ' + R + ' min, and no label at ' + L.node(x) + ' is ≤ in both: keep it.' : why(r, x)); }
       else if (phase === 'filter') m = 'Fewest km among the labels at ' + cfg.target + '.';
       api.fb(fb, m, '');
     };
@@ -386,16 +386,16 @@
     root.innerHTML = '<div class="fig e9-fig" style="min-height:460px"><svg style="touch-action:none"></svg></div><div class="panel"><span class="tag">Field Ops · Pareto chart</span>' +
       '<h2>Mila\'s clock: ' + cfg.start + ' → ' + cfg.target + '</h2>' +
       Edu.brief('spprc-pareto',
-        'Which route from ' + nm(cfg.start) + ' to ' + nm(cfg.target) + ' is the shortest (in km) that Mila can drive within tonight\'s limit of driving hours?',
-        'Draw every route as a dot (km, hours). A route that another route beats on <b>both</b> km and hours can never be the answer. The rest form the <b>Pareto frontier</b>, and for any limit the answer is the leftmost frontier dot on or below the limit line.',
-        (cfg.frontier ? ['Mark the frontier: I show you the first dot, we do the second, you mark the rest.'] : []).concat(['Drag the red R<sup>max</sup> line (or use ▲ ▼) to the limit in hours.', 'Click the shortest route on or below the line.'])) +
+        'Which route from ' + nm(cfg.start) + ' to ' + nm(cfg.target) + ' is the shortest (in km) that Mila can drive within tonight\'s limit (the driving minutes she has left before her mandatory break)?',
+        'Draw every route as a dot (km, minutes). A route that another route beats on <b>both</b> km and minutes can never be the answer. The rest form the <b>Pareto frontier</b>, and for any limit the answer is the leftmost frontier dot on or below the limit line.',
+        (cfg.frontier ? ['Mark the frontier: I show you the first dot, we do the second, you mark the rest.'] : []).concat(['Drag the red R<sup>max</sup> line (or use ▲ ▼) to the limit in minutes.', 'Click the shortest route on or below the line.'])) +
       Edu.howto('spprc-pareto', 'the chart and the register',
-        '<p><b>Each dot</b> = one elementary route ' + cfg.start + '→' + cfg.target + ' (no crossing twice), labelled <span class="e9-key">(km, h)</span>: <span class="e9-key">(7,14)</span> = 7 km long, 14 h on Mila\'s time sheet. Routes with the same pair share a dot.</p>' +
-        '<p><b>x‑axis</b> = length in km (the cost we minimise). <b>y‑axis</b> = driving time in hours (the resource; must stay ≤ R<sup>max</sup>).</p>' +
-        '<p><b>Frontier</b> (thick ring, teal staircase) = dots that no other dot beats in both: no other dot is ≤ in km <i>and</i> ≤ in hours. <b>Red line</b> = R<sup>max</sup>; the shaded area above it and the grey dots are illegal tonight.</p>' +
-        '<p><b>Register</b>: every route with its km, hours, and ✓/✗ = legal under the current line; ★ = on the frontier. Crossings: ' + legend + '.</p>') +
+        '<p><b>Each dot</b> = one elementary route ' + cfg.start + '→' + cfg.target + ' (no crossing twice), labelled <span class="e9-key">(km, min)</span>: <span class="e9-key">(7,14)</span> = 7 km long, 14 min on Mila\'s time sheet. Routes with the same pair share a dot.</p>' +
+        '<p><b>x‑axis</b> = length in km (the cost we minimise). <b>y‑axis</b> = driving time in minutes (the resource; must stay ≤ R<sup>max</sup>).</p>' +
+        '<p><b>Frontier</b> (thick ring, teal staircase) = dots that no other dot beats in both: no other dot is ≤ in km <i>and</i> ≤ in minutes. <b>Red line</b> = R<sup>max</sup>; the shaded area above it and the grey dots are illegal tonight.</p>' +
+        '<p><b>Register</b>: every route with its km, minutes, and ✓/✗ = legal under the current line; ★ = on the frontier. Crossings: ' + legend + '.</p>') +
       '<div id="task"></div><div class="fb" id="fb"></div>' +
-      '<div class="row" style="margin-top:10px" id="ctl"><span class="stat" style="border-color:' + INK + '">R<sup>max</sup> line: <b id="lv"></b> h</span><button class="btn small ghost" id="up" aria-label="Raise line">▲</button><button class="btn small ghost" id="dn" aria-label="Lower line">▼</button></div>' +
+      '<div class="row" style="margin-top:10px" id="ctl"><span class="stat" style="border-color:' + INK + '">R<sup>max</sup> line: <b id="lv"></b> min</span><button class="btn small ghost" id="up" aria-label="Raise line">▲</button><button class="btn small ghost" id="dn" aria-label="Lower line">▼</button></div>' +
       '<h3 style="margin-top:14px">Route register</h3><div class="scroll" style="max-height:260px;overflow-y:auto"><table class="tb" id="reg"></table></div></div>';
     var svg = root.querySelector('svg'), fb = root.querySelector('#fb'), task = root.querySelector('#task');
     function X(c) { return M.l + (c - x0) / (x1 - x0) * (W - M.l - M.r); }
@@ -409,7 +409,7 @@
       var wide = W > 560; M.t = wide ? 40 : 58;
       var o = '<rect width="' + W + '" height="' + H + '" fill="' + PAPER + '"/><rect x="' + M.l + '" y="' + M.t + '" width="' + (W - M.l - M.r) + '" height="' + (H - M.t - M.b) + '" fill="#fff" stroke="' + INK + '" stroke-width="2"/>';
       // legend band
-      var lg = [['dot', '#fff', INK, 'one route (km, h)'], ['dot', '#fff', DPET, 'frontier'], ['dot', '#cfc8ba', INK, 'over the limit'], ['line', TOM, '', 'Rᵐᵃˣ = limit (h)']];
+      var lg = [['dot', '#fff', INK, 'one route (km, min)'], ['dot', '#fff', DPET, 'frontier'], ['dot', '#cfc8ba', INK, 'over the limit'], ['line', TOM, '', 'Rᵐᵃˣ = limit (min)']];
       var lx = M.l, lyy = 16;
       lg.forEach(function (g, k) {
         if (!wide && k === 2) { lx = M.l; lyy = 34; }
@@ -421,7 +421,7 @@
       var c, t;
       for (c = Math.ceil(x0 / 2) * 2; c <= x1; c += 2) o += '<line x1="' + X(c) + '" y1="' + M.t + '" x2="' + X(c) + '" y2="' + (H - M.b) + '" stroke="#e4ddcf"/>' + txt(X(c), H - M.b + 18, c, { a: 'middle', fw: 400 });
       for (t = Math.ceil(y0 / 5) * 5; t <= y1; t += 5) o += '<line x1="' + M.l + '" y1="' + Y(t) + '" x2="' + (W - M.r) + '" y2="' + Y(t) + '" stroke="#e4ddcf"/>' + txt(M.l - 8, Y(t) + 4, t, { a: 'end', fw: 400 });
-      o += txt((M.l + W - M.r) / 2, H - 8, 'route length (km)  →', { a: 'middle', fill: SLATE }) + '<text x="14" y="' + ((H + M.t) / 2) + '" transform="rotate(-90 14 ' + ((H + M.t) / 2) + ')" text-anchor="middle" font-size="13" font-weight="600" fill="' + SLATE + '">driving time (h)  →</text>';
+      o += txt((M.l + W - M.r) / 2, H - 8, 'route length (km)  →', { a: 'middle', fill: SLATE }) + '<text x="14" y="' + ((H + M.t) / 2) + '" transform="rotate(-90 14 ' + ((H + M.t) / 2) + ')" text-anchor="middle" font-size="13" font-weight="600" fill="' + SLATE + '">driving time (min)  →</text>';
       if (showFront) {
         var f = front.slice().sort(function (a, b) { return a.c - b.c; }), pts = [];
         f.forEach(function (p, k) { pts.push(X(p.c) + ',' + Y(p.t)); if (f[k + 1]) pts.push(X(f[k + 1].c) + ',' + Y(p.t)); });
@@ -432,7 +432,7 @@
         o += '<rect x="' + M.l + '" y="' + M.t + '" width="' + (W - M.l - M.r) + '" height="' + Math.max(0, ly - M.t) + '" fill="' + TOM + '" opacity=".08"/>' +
           '<line x1="' + M.l + '" y1="' + ly + '" x2="' + (W - M.r) + '" y2="' + ly + '" stroke="' + TOM + '" stroke-width="4" stroke-dasharray="14 7"/>' +
           '<circle cx="' + M.l + '" cy="' + ly + '" r="11" fill="' + TOM + '" stroke="' + INK + '" stroke-width="3" style="cursor:ns-resize"/>' +
-          txt(W - M.r - 6, ly - 8, 'R<tspan baseline-shift="super" font-size="9">max</tspan> = ' + line + ' h', { a: 'end', fill: TOM });
+          txt(W - M.r - 6, ly - 8, 'R<tspan baseline-shift="super" font-size="9">max</tspan> = ' + line + ' min', { a: 'end', fill: TOM });
       }
       dots.forEach(function (p) {
         var above = lineOn() && p.t > line, isF = showFront && front.indexOf(p) >= 0, picked = answers.indexOf(p) >= 0, marked = !lineOn() && sel.indexOf(p) >= 0;
@@ -468,32 +468,32 @@
     function setLine(v) {
       if (phase === 'done') return;
       line = v;
-      if (phase === 'line' && line === lim()) { phase = 'pick'; api.fb(fb, 'Line at ' + line + ' h. Every dot above it is a route Mila may not drive tonight: it would put more than ' + line + ' h on her time sheet.', 'good'); }
+      if (phase === 'line' && line === lim()) { phase = 'pick'; api.fb(fb, 'Line at ' + line + ' min. Every dot above it is a route Mila may not drive tonight: it would put more than ' + line + ' min on her time sheet.', 'good'); }
       else if (phase === 'pick' && line !== lim()) { phase = 'line'; api.fb(fb, '', ''); }
       render();
     }
     function routeName(path) { return path.map(function (v) { return v; }).join('‑'); }
     function nameOf(p) { return p.paths.map(routeName).join(' / ') + ' (' + p.c + ',' + p.t + ')'; }
-    function story(p) { return nameOf(p) + ' = ' + p.c + ' km, ' + p.t + ' h'; }
+    function story(p) { return nameOf(p) + ' = ' + p.c + ' km, ' + p.t + ' min'; }
     function clickDot(p) {
       if (phase === 'f1') return api.fb(fb, 'Read my example first, then press Next.', '');
       if (phase === 'f2') {
         if (sevens.indexOf(p) < 0) return api.fb(fb, 'Look at the dots at <b>' + (shortest.c + 1) + ' km</b>: ' + sevens.map(function (d) { return '(' + d.c + ',' + d.t + ')'; }).join(' and ') + '.', '');
-        if (p !== sevens[0]) { api.mistake(); return api.fb(fb, story(p) + '. Same km as ' + story(sevens[0]) + ', but ' + (p.t - sevens[0].t) + ' h slower. ≤ km and ≤ h: (' + sevens[0].c + ',' + sevens[0].t + ') beats it, so (' + p.c + ',' + p.t + ') is <b>not</b> on the frontier.', 'bad'); }
+        if (p !== sevens[0]) { api.mistake(); return api.fb(fb, story(p) + '. Same km as ' + story(sevens[0]) + ', but ' + (p.t - sevens[0].t) + ' min slower. ≤ km and ≤ min: (' + sevens[0].c + ',' + sevens[0].t + ') beats it, so (' + p.c + ',' + p.t + ') is <b>not</b> on the frontier.', 'bad'); }
         sel.push(p); phase = 'frontier';
-        api.fb(fb, 'Right: ' + story(p) + ' survives. Equal km, ' + (sevens[1] ? (sevens[1].t - p.t) + ' h faster than (' + sevens[1].c + ',' + sevens[1].t + '), which is dominated' : 'and nothing beats it') + '. It also beats (' + shortest.c + ',' + shortest.t + ') on hours, so both are trade‑offs. <b>Now mark the rest alone.</b>', 'good');
+        api.fb(fb, 'Right: ' + story(p) + ' survives. Equal km, ' + (sevens[1] ? (sevens[1].t - p.t) + ' min faster than (' + sevens[1].c + ',' + sevens[1].t + '), which is dominated' : 'and nothing beats it') + '. It also beats (' + shortest.c + ',' + shortest.t + ') on minutes, so both are trade‑offs. <b>Now mark the rest alone.</b>', 'good');
         return render();
       }
       if (phase === 'frontier') { var i = sel.indexOf(p); if (i >= 0) sel.splice(i, 1); else sel.push(p); api.fb(fb, (i >= 0 ? 'Unmarked ' : 'Marked ') + story(p) + '.', ''); return render(); }
-      if (phase === 'line') return api.fb(fb, 'First drag the red line (or use ▲ ▼) to the limit: <b>' + lim() + ' h</b>.', 'bad');
+      if (phase === 'line') return api.fb(fb, 'First drag the red line (or use ▲ ▼) to the limit: <b>' + lim() + ' min</b>.', 'bad');
       if (phase !== 'pick') return;
       var best = bestFeasible(dots, lim());
-      if (p.t > lim()) { api.mistake(); return api.fb(fb, story(p) + ': ' + p.t + ' h is above the ' + lim() + ' h line. Mila must park the truck at hour ' + lim() + ', ' + (p.t - lim()) + ' h short of Fernwood Clinic.', 'bad'); }
-      if (p !== best) { api.mistake(); return api.fb(fb, story(p) + ' is legal, but ' + (best.c < p.c ? 'a shorter dot (fewer km) is still on or under the line. Look further left.' : 'an equally short dot needs fewer hours.'), 'bad'); }
+      if (p.t > lim()) { api.mistake(); return api.fb(fb, story(p) + ': ' + p.t + ' min is above the ' + lim() + ' min line. Mila must stop for her break at minute ' + lim() + ', ' + (p.t - lim()) + ' min short of Fernwood Clinic.', 'bad'); }
+      if (p !== best) { api.mistake(); return api.fb(fb, story(p) + ' is legal, but ' + (best.c < p.c ? 'a shorter dot (fewer km) is still on or under the line. Look further left.' : 'an equally short dot needs fewer minutes.'), 'bad'); }
       answers.push(p);
-      var msg = 'R<sup>max</sup> = ' + lim() + ' h: <b>' + story(p) + '</b>. Every dot further left needs more than ' + lim() + ' h.';
+      var msg = 'R<sup>max</sup> = ' + lim() + ' min: <b>' + story(p) + '</b>. Every dot further left needs more than ' + lim() + ' min.';
       var prevLim = li > 0 ? limits[li - 1] : cfg.prev;
-      if (prevLim !== undefined) { var pb = bestFeasible(dots, prevLim); if (pb && pb !== p) msg += ' The answer flips: at ' + prevLim + ' h it was ' + story(pb) + '; one hour less costs Mila ' + (p.c - pb.c) + ' km more.'; }
+      if (prevLim !== undefined) { var pb = bestFeasible(dots, prevLim); if (pb && pb !== p) msg += ' The answer flips: at ' + prevLim + ' min it was ' + story(pb) + '; one minute less costs Mila ' + (p.c - pb.c) + ' km more.'; }
       if (front.indexOf(p) >= 0) msg += ' A frontier dot, as always.';
       api.fb(fb, msg, 'good');
       li++; phase = li < limits.length ? 'line' : 'done';
@@ -503,42 +503,42 @@
       var extra = sel.filter(function (p) { return front.indexOf(p) < 0; }), miss = front.filter(function (p) { return sel.indexOf(p) < 0; });
       if (!extra.length && !miss.length) {
         showFront = true; phase = 'line'; sel = [];
-        api.fb(fb, 'Frontier: ' + front.slice().sort(byCost).map(function (p) { return '(' + p.c + ',' + p.t + ')'; }).join(', ') + '. The other ' + (dots.length - front.length) + ' dots are beaten on both km and hours; they can never be the answer, whatever the limit.', 'good');
+        api.fb(fb, 'Frontier: ' + front.slice().sort(byCost).map(function (p) { return '(' + p.c + ',' + p.t + ')'; }).join(', ') + '. The other ' + (dots.length - front.length) + ' dots are beaten on both km and minutes; they can never be the answer, whatever the limit.', 'good');
         return render();
       }
       api.mistake();
       if (extra.length) {
         var p = extra[0], q = dots.filter(function (d) { return d !== p && dominates(d, p) && (d.c < p.c || d.t < p.t); })[0];
-        return api.fb(fb, '(' + p.c + ',' + p.t + ') is beaten by (' + q.c + ',' + q.t + '): ' + q.c + ' ≤ ' + p.c + ' km and ' + q.t + ' ≤ ' + p.t + ' h. Not on the frontier.', 'bad');
+        return api.fb(fb, '(' + p.c + ',' + p.t + ') is beaten by (' + q.c + ',' + q.t + '): ' + q.c + ' ≤ ' + p.c + ' km and ' + q.t + ' ≤ ' + p.t + ' min. Not on the frontier.', 'bad');
       }
-      api.fb(fb, 'Missing: (' + miss[0].c + ',' + miss[0].t + '). Every dot with fewer km needs more hours, so no other dot is ≤ in both.', 'bad');
+      api.fb(fb, 'Missing: (' + miss[0].c + ',' + miss[0].t + '). Every dot with fewer km needs more minutes, so no other dot is ≤ in both.', 'bad');
     }
     function render() {
       root.querySelector('#lv').textContent = lineOn() ? line : '–';
       root.querySelector('#ctl').style.opacity = lineOn() ? 1 : 0.4;
       if (phase === 'f1') {
         sel = [shortest];
-        task.innerHTML = Edu.stage(0) + '<p><b>The frontier, first dot.</b> The leftmost dot ' + story(shortest) + ' is the shortest route of all. No dot has fewer km, so no dot can be ≤ in km and better in something: <b>nothing beats it</b>. It is on the frontier (marked yellow), even though its ' + shortest.t + ' h are hopeless for Mila. The frontier keeps every trade‑off, not just the useful ones.</p><button class="btn" id="nx">Next ▸</button>';
+        task.innerHTML = Edu.stage(0) + '<p><b>The frontier, first dot.</b> The leftmost dot ' + story(shortest) + ' is the shortest route of all. No dot has fewer km, and no other dot ties it at ' + shortest.c + ' km, so no dot can be ≤ in km and better in something: <b>nothing beats it</b>. It is on the frontier (marked yellow), even though its ' + shortest.t + ' min are hopeless for Mila. The frontier keeps every trade‑off, not just the useful ones.</p><button class="btn" id="nx">Next ▸</button>';
         task.querySelector('#nx').onclick = function () { phase = 'f2'; api.fb(fb, '', ''); render(); };
       } else if (phase === 'f2') {
-        task.innerHTML = Edu.stage(1) + '<p><b>Second dot, together.</b> Two routes are ' + (shortest.c + 1) + ' km long: ' + sevens.map(story).join(' and ') + '.</p><p class="e9-scaf">Same km, so only the hours decide. The faster one is ≤ in km <i>and</i> ≤ in hours: it dominates the other. <b>Click the dot that survives.</b></p>';
+        task.innerHTML = Edu.stage(1) + '<p><b>Second dot, together.</b> Two routes are ' + (shortest.c + 1) + ' km long: ' + sevens.map(story).join(' and ') + '.</p><p class="e9-scaf">Same km, so only the minutes decide. The faster one is ≤ in km <i>and</i> ≤ in minutes: it dominates the other. <b>Click the dot that survives.</b></p>';
       } else if (phase === 'frontier') {
-        task.innerHTML = Edu.stage(2) + '<p>Mark every other frontier dot: a dot that no other dot beats in <i>both</i> km and hours. Scan left to right: a dot joins only if it is <b>faster</b> than every frontier dot to its left. Click to mark or unmark, then check.</p><button class="btn" id="chk">Check frontier (' + sel.length + ' marked)</button>';
+        task.innerHTML = Edu.stage(2) + '<p>Mark every other frontier dot: a dot that no other dot beats in <i>both</i> km and minutes. Scan left to right: a dot joins only if it is <b>faster</b> than every frontier dot to its left. Click to mark or unmark, then check.</p><button class="btn" id="chk">Check frontier (' + sel.length + ' marked)</button>';
         task.querySelector('#chk').onclick = checkFront;
       } else if (phase === 'line' || phase === 'pick') {
-        task.innerHTML = '<p><b>Limit tonight: ' + lim() + ' h</b> of driving. ' + (phase === 'line' ? 'Drag the red line (or ▲ ▼) to ' + lim() + ' h.' : 'Click the <b>shortest</b> route (fewest km) on or below the line.') + '</p>';
+        task.innerHTML = '<p><b>Limit tonight: ' + lim() + ' min</b> of driving. ' + (phase === 'line' ? 'Drag the red line (or ▲ ▼) to ' + lim() + ' min.' : 'Click the <b>shortest</b> route (fewest km) on or below the line.') + '</p>';
       } else {
         var a = answers[answers.length - 1];
         task.innerHTML = '<p class="mono">' + answers.map(story).join('<br>') + '</p>' +
           Edu.recap({
-            what: 'with R<sup>max</sup> = ' + limits[li - 1] + ' h the shortest legal route ' + cfg.start + '→' + cfg.target + ' is ' + a.paths.map(routeName).join(' / ') + ': <b>' + a.c + ' km</b>, ' + a.t + ' h.',
-            why: 'a dot that another dot beats in both km and hours loses under every limit, so the optimum is always the leftmost frontier dot that sits on or below the line.',
+            what: 'with R<sup>max</sup> = ' + limits[li - 1] + ' min the shortest legal route ' + cfg.start + '→' + cfg.target + ' is ' + a.paths.map(routeName).join(' / ') + ': <b>' + a.c + ' km</b>, ' + a.t + ' min.',
+            why: 'a dot that another dot beats in both km and minutes loses under every limit, so the optimum is always the leftmost frontier dot that sits on or below the line.',
             drill: '"Draw the Pareto chart (x = length, y = consumption), mark the Pareto‑optimal paths and give the best path for R<sup>max</sup> = …". Expect to redo it for a second limit.',
-            pit: 'picking the overall shortest route (6 km, 29 h) without checking the hours, or forgetting that no dot under the line means: no feasible path exists.'
+            pit: 'picking the overall shortest route (6 km, 29 min) without checking the minutes, or forgetting that no dot under the line means: no feasible path exists.'
           }) + '<button class="btn" id="fin">Continue ▸</button>';
         task.querySelector('#fin').onclick = function () { ro.disconnect(); api.done(); };
       }
-      var reg = '<tr><th>route</th><th>km</th><th>h</th><th>legal</th></tr>';
+      var reg = '<tr><th>route</th><th>km</th><th>min</th><th>legal</th></tr>';
       paths.slice().sort(byCost).forEach(function (p) {
         var d = dots[idx[p.c + ',' + p.t]], isF = showFront && front.indexOf(d) >= 0;
         reg += '<tr><td style="text-align:left' + (isF ? ';font-weight:700' : '') + '">' + routeName(p.path) + (isF ? ' ★' : '') + '</td><td>' + p.c + '</td><td>' + p.t + '</td><td>' + (lineOn() ? (p.t <= line ? '✓' : '✗') : '') + '</td></tr>';
@@ -643,7 +643,7 @@
       ['A permanent label is never revised. Dijkstra assumes a route can only get longer as it grows, so a negative street found later could undercut a label that is already fixed.', true,
         'Exactly. Chalk example: S→A 2, S→B 5, B→A −4. Dijkstra fixes A at 2, yet S→B→A costs 1. The LP has no such blind spot; it only needs no negative <i>cycle</i>.'],
       ['On this network Dijkstra gives the wrong answer.', false, 'Not here, by luck: run it and it reaches 13, because node 4 is still temporary when 5 is scanned. Risky does not mean always wrong.'],
-      ['A negative arc always creates a negative cycle.', false, 'This digraph is acyclic: no cycle at all. A negative cycle would make the LP unbounded; one negative arc does not.'],
+      ['A negative arc always creates a negative cycle.', false, 'This digraph is acyclic: no cycle at all. One negative arc is harmless. A negative cycle would be the real danger: with 0 ≤ x ≤ 1 the LP stays bounded, but it would switch the cycle on and the answer would no longer be a path.'],
       ['Computers cannot add negative numbers.', false, 'AURA would like you to believe that.']
     ];
     function rowText() {

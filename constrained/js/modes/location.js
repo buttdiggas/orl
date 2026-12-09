@@ -1,5 +1,5 @@
 /* Field Ops: facility location on a map (Spin Sports case) and the Sol Petro UWLP branch & bound
-   with the standard combinatorial lower bound (M11). Every optimum shown is computed by enumeration here. */
+   with the standard combinatorial lower bound. Every optimum shown is computed by enumeration here. */
 (function () {
   var INK = '#1b1b1e', SEA = '#1d4e5a', SEAD = '#143841', LAND = '#efe8da', MUS = '#e0a526', TOM = '#d2452f', TEAL = '#5cc8c0';
 
@@ -288,7 +288,7 @@
           phase = 'done'; finishBtn(recap([
             ['What we computed', 'the optimum under the cap: ' + setName(D, OPT.open) + ', fees ' + OPT.fixed + ' + transport ' + OPT.trans + ' = <b>' + OPT.total + ' k€/year</b>, ' + want + ' k€/year more than the uncapped ' + BASE.total + '.'],
             ['Why it works', 'all open sets and all ' + Math.pow(nR, nM) + ' assignments were checked; a capacity can only make the optimum dearer or equal, never cheaper.'],
-            ['Typical exercise', 'the Spin Sports case discussion (question 4): what if a reseller cannot handle the demand? Explain that a capacity constraint Σ<sub>j</sub> x<sub>ij</sub> ≤ K·y<sub>i</sub> changes the open set. Vane\'s rule itself is an extension, not part of the base model.'],
+            ['Typical exercise', 'the Spin Sports case discussion (question 4): what if a reseller cannot handle the demand? Explain that a capacity constraint Σ<sub>j</sub> x<sub>ij</sub> ≤ cap·y<sub>i</sub> changes the open set. Vane\'s rule itself is an extension, not part of the base model.'],
             ['Classic pitfall', '"each market to its cheapest open reseller" is only valid without capacities. Under a cap, the assignment must be optimised too.']]));
         };
       }

@@ -1,5 +1,5 @@
 /* Episode 2 — The Price of Sabotage: simplex tableau, ≥ / = constraints with artificial
-   variables, Big-M vs 2-phase (M2), simplex multipliers = shadow prices (duality).
+   variables, Big-M vs 2-phase (factory model), simplex multipliers = shadow prices (duality).
    Load after content.js and modes/simplex.js. All numbers are checked in tests/simplex.test.js. */
 Content.episodes[2] = {
   title: 'The Price of Sabotage', pin: [0.36, 0.26], reward: 800, cards: ['simplex', 'nonstd', 'duality'],
@@ -29,11 +29,11 @@ Content.episodes[2] = {
       c: [20, 30], A: [[1, 1], [1, 3]], b: [5, 9], names: ['x₁', 'x₂'], rows: ['pallet spaces', 'tonnes'], unit: '€',
       title: 'Kiel → Hamburg, by tableau', tag: 'Field Ops · Simplex', teach: true,
       question: 'the truck Kiel → Hamburg has 5 free pallet spaces and 9 t of free load. Offer 1 pays €20 per pallet (1 t), offer 2 pays €30 per pallet (3 t). How many pallets of each maximise revenue F (€)?',
-      story: { vars: ['pallets of offer 1 (1 t, €20 each)', 'pallets of offer 2 (3 t, €30 each)'], short: ['offer‑1 pallets', 'offer‑2 pallets'],
+      story: { vars: ['light pallets, offer 1 (1 t, €20 each)', 'heavy pallets, offer 2 (3 t, €30 each)'], short: ['light pallets', 'heavy pallets'],
         slacks: ['unused pallet spaces', 'unused tonnes'] },
       recap: { answer: 'load <b>3 pallets of offer 1 and 2 of offer 2</b>: 5 spaces and 3·1 + 2·3 = 9 t, both full. Revenue F* = <b>€120</b>. π = (15, 5): one more pallet space would add €15, one more tonne €5.',
         drill: 'Typical task: state the simplex assumptions, add slacks, fill the 3 tableaux BV | x₁ x₂ | s₁ s₂ || b<sub>i</sub> | θ<sub>i</sub> with the F row, then give x*, F* and the simplex multipliers π. The same π come back in GAMS as the marginals.',
-        pitfall: 'taking θ for a row with entry ≤ 0, or the <b>largest</b> θ. With θ = 5 (spaces) instead of 3 (tonnes), 5 offer‑2 pallets would weigh 15 t on a 9 t truck.' },
+        pitfall: 'taking θ for a row with entry ≤ 0, or the <b>largest</b> θ. With θ = 5 (spaces) instead of 3 (tonnes), 5 heavy pallets would weigh 15 t on a 9 t truck.' },
       offer: { row: 0, price: 16, from: 'NULLPUNKT RENTAL OFFER · REVISED',
         text: '"Last week you liked my extra pallet space at €12. Demand is up. €16 tonight." — C.V.',
         after: 'π₁ = 15 is the most one more space can ever earn while this corner stays optimal.' } } },
@@ -81,8 +81,8 @@ Content.episodes[2] = {
       f: 'Pallets:\nT0 F row (−20, −30, 0, 0 | 0)   x₂ in, s₂ out (θ 5, 3)\nT1 F row (−10, 0, 0, 10 | 90)  x₁ in, s₁ out (θ 3, 9)\nT2 F row (0, 0, 15, 5 | 120)  optimal: x = (3, 2)',
       pit: 'Skip rows with a ≤ 0 in the ratio test: they never limit the entering variable. No positive entry at all → unbounded.' },
     nonstd: { title: '≥ / = constraints: Big‑M & 2‑phase',
-      body: '≥ rows (×(−1) gives a negative b) and = rows break the slack start. ≤ with b ≥ 0: + s. ≥: − s + k (surplus plus artificial). =: + k only. <b>Big‑M</b> adds −M·k to the objective; <b>2‑phase</b> first minimises Σk (Z<sub>sub</sub> = 0 → feasible start), then runs the real objective. Both clean the z<sub>j</sub> row in the k‑columns first.',
-      f: 'M2: max 12x₁ + 8x₂, M1 + x₁ + x₂ ≥ 10, x₂ = 3x₁\nstart s₄ = −10 → k₁ = 10\nx₁ + x₂ − s₄ + k₁ = 10\noptimum (8; 24), z = 288  (was 300)',
+      body: '≥ rows (×(−1) gives a negative b) and = rows break the slack start. ≤ with b ≥ 0: + s. ≥: − s + k (surplus plus artificial). =: + k, or split into two ≤ rows (with b = 0 plain slacks start at 0). <b>Big‑M</b> adds −M·k to the objective; <b>2‑phase</b> first minimises Σk (Z<sub>sub</sub> = 0 → feasible start), then runs the real objective. Both clean the z<sub>j</sub> row in the k‑columns first.',
+      f: 'Factory: max 12x₁ + 8x₂, three machine rows,\n  plus x₁ + x₂ ≥ 10 and x₂ = 3x₁\nstart s₄ = −10 → k₁ = 10\nx₁ + x₂ − s₄ + k₁ = 10\nBig‑M row: −12−M, −8−M, …, s₄: M | −10M\noptimum (8; 24), z = 288  (was 300)',
       pit: 'An artificial variable left positive at the end means the original model is infeasible, not that k is part of the plan.' },
     duality: { title: 'Duality & simplex multipliers',
       body: 'Primal max cᵀx, Ax ≤ b, x ≥ 0 ↔ dual min bᵀy, Aᵀy ≥ c, y ≥ 0. Max ↔ min, c ↔ b, A → Aᵀ; a ≤ row gives y ≥ 0, an = row gives a free y. The final tableau\'s F row under s<sub>i</sub> holds π<sub>i</sub> = y<sub>i</sub>: the <b>shadow price</b> of resource i. Strong duality: cᵀx* = bᵀy*.',

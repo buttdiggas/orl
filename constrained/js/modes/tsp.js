@@ -243,7 +243,7 @@ if (typeof module !== 'undefined') module.exports = TSPKit;
         task.querySelector('#fin').onclick = function () { if (cfg.mtz === false) { phase = 'end'; api.fb(fb, '', ''); render(); } else { phase = 'mtz'; api.fb(fb, '', ''); render(); } };
       } else if (phase === 'mtz') {
         var Q = MTZQ[mq];
-        task.innerHTML = eqBox('<div>R3 as Miller–Tucker–Zemlin:</div><div class="eq" style="color:#1b1b1e;font-size:17px">w<sub>i</sub> − w<sub>j</sub> + (|Λ|−1)·x<sub>ij</sub> ≤ |Λ|−2</div><div style="font-size:13px">∀ i, j customers, i ≠ j · w<sub>i</sub> ∈ [1; |Λ|−1] real</div>') +
+        task.innerHTML = eqBox('<div>R3 as Miller–Tucker–Zemlin:</div><div class="eq" style="color:#1b1b1e;font-size:17px">w<sub>i</sub> − w<sub>j</sub> + (|Λ|−1)·x<sub>ij</sub> ≤ |Λ|−2</div><div style="font-size:13px">∀ customers i ≠ j (here 1,…,11) · w<sub>i</sub> ∈ [1; |Λ|−1] real</div><div style="font-size:12px">The notes number the depot 1 and therefore write i, j ∈ {2,…,|Λ|}; with our depot 0 that set is the customers 1,…,11.</div>') +
           '<details class="e9"' + (mtzOpen ? ' open' : '') + ' id="mtzx"><summary>How to read MTZ</summary><ul>' +
           '<li><b>w<sub>i</sub></b> = position of customer i in the trip: the first customer after the depot gets w = 1, the next w = 2, … (textbooks often write u<sub>i</sub>). Real numbers are enough.</li>' +
           '<li><b>|Λ|</b> = number of cities including the depot, here 12. So positions run from 1 to |Λ| − 1 = 11.</li>' +
@@ -258,7 +258,7 @@ if (typeof module !== 'undefined') module.exports = TSPKit;
             what: 'the shortest round trip Düsseldorf → all 11 customers → Düsseldorf: <b>' + K.OPT + ' km</b>. R1 + R2 alone gave <b>' + K.RELAX + ' km</b>, a lower bound made of six 2‑city loops, ' + (K.OPT - K.RELAX) + ' km too optimistic.',
             why: 'each cut forbids the loop AURA just built while every real tour still satisfies it (a tour crosses S as a line, |S| − 1 connections). So Z only rises, and the first plan with a single loop is the optimal tour.',
             drill: 'Formulate the TSP with R1, R2 and R3 (subset cut or MTZ), explain in words why R1 + R2 alone allow short cycles, and write the cut for a given loop.',
-            pit: 'putting the depot into S, writing ≤ |S| instead of ≤ |S| − 1 (the loop survives), or writing MTZ rows for the depot (the closing arc home becomes impossible).'
+            pit: 'cutting the loop through the depot instead of a depot‑free one (by convention one cut per depot‑free loop is enough), writing ≤ |S| instead of ≤ |S| − 1 (the loop survives), or writing MTZ rows for the depot (the closing arc home becomes impossible).'
           }) + '<button class="btn" id="fin">Close the dossier ▸</button>';
         task.querySelector('#fin').onclick = function () { ro.disconnect(); api.done(); };
       }
@@ -267,7 +267,7 @@ if (typeof module !== 'undefined') module.exports = TSPKit;
       { q: 'Our instance has |Λ| = 12 cities. The row for arc (i;j) reads w<sub>i</sub> − w<sub>j</sub> + 11·x<sub>ij</sub> ≤ ?', o: [['10', 1, 'Right: |Λ| − 2 = 12 − 2 = 10.'], ['11', 0, 'That is |Λ| − 1, the coefficient of x<sub>ij</sub>. The right‑hand side is |Λ| − 2.'], ['12', 0, '|Λ| itself is too loose. The right‑hand side is |Λ| − 2 = 10.'], ['1', 0, 'No: check the standard form, the right‑hand side is |Λ| − 2.']] },
       { q: 'The truck drives i → j, so x<sub>ij</sub> = 1. What does the row say?', o: [['w<sub>i</sub> − w<sub>j</sub> ≤ −1, i.e. w<sub>j</sub> ≥ w<sub>i</sub> + 1: j comes later', 1, 'Exactly: 11 moves to the right, 10 − 11 = −1. With x<sub>ij</sub> = 0 the row is w<sub>i</sub> − w<sub>j</sub> ≤ 10, always true for w in [1; 11].'], ['w<sub>i</sub> = w<sub>j</sub>', 0, 'Move 11·x<sub>ij</sub> = 11 to the right side: w<sub>i</sub> − w<sub>j</sub> ≤ −1.'], ['Nothing: the row is switched off', 0, 'It is switched off when x<sub>ij</sub> = 0. With x<sub>ij</sub> = 1 it gives w<sub>i</sub> − w<sub>j</sub> ≤ −1.'], ['w<sub>i</sub> ≥ w<sub>j</sub> + 1', 0, 'Sign slip: w<sub>i</sub> − w<sub>j</sub> ≤ −1 means j is <i>later</i>, w<sub>j</sub> ≥ w<sub>i</sub> + 1.']] },
       { q: 'Why can AURA\'s old loop Essen → Bochum → Essen (5 → 4 → 5) not survive MTZ?', o: [['It would need w<sub>4</sub> ≥ w<sub>5</sub> + 1 and w<sub>5</sub> ≥ w<sub>4</sub> + 1 at once', 1, 'Yes: positions must strictly increase along every arc, and a loop comes back to where it began. Impossible.'], ['Essen and Bochum are too far apart', 0, 'Only 17 km. MTZ never looks at distances, only at positions.'], ['It breaks R1', 0, 'No, the 2‑city loop satisfies R1 and R2. That is the whole problem.'], ['It can: MTZ allows it', 0, 'Add the two rows for (5;4) and (4;5) and see: w<sub>4</sub> ≥ w<sub>5</sub> + 1 ≥ w<sub>4</sub> + 2.']] },
-      { q: 'Why are MTZ rows written only for customers, never for the depot Düsseldorf?', o: [['The trip returns to the depot, so with the depot included the real tour would be a forbidden loop too', 1, 'Right. Positions start after the depot; the arc back home would need w<sub>0</sub> to be both first and last.'], ['To save paper', 0, 'It would also forbid every real tour. The trip must close at the depot.'], ['Because the depot has distance 0', 0, 'Distances play no part in MTZ. The issue is the closing arc back to the depot.'], ['Because w for the depot is fixed at 12', 0, 'There is no w for the depot in the standard model: i, j ∈ {2,…,|Λ|}.']] }
+      { q: 'Why are MTZ rows written only for customers, never for the depot Düsseldorf?', o: [['The trip returns to the depot, so with the depot included the real tour would be a forbidden loop too', 1, 'Right. Positions start after the depot; the arc back home would need w<sub>0</sub> to be both first and last.'], ['To save paper', 0, 'It would also forbid every real tour. The trip must close at the depot.'], ['Because the depot has distance 0', 0, 'Distances play no part in MTZ. The issue is the closing arc back to the depot.'], ['Because w for the depot is fixed at 12', 0, 'There is no w for the depot in the standard model: i, j run over the customers only (here 1,…,11; the notes number the depot 1 and write {2,…,|Λ|}).']] }
     ];
     function answer(q, b) {
       var o = MTZQ[mq].o[q];
@@ -284,7 +284,7 @@ if (typeof module !== 'undefined') module.exports = TSPKit;
     function checkS() {
       var Sx = selList();
       if (!Sx.length) return;
-      if (Sx.indexOf(0) >= 0) { api.mistake(); return api.fb(fb, 'Rule: S contains <b>customers only</b>, never the depot 0. The loop through Düsseldorf is the truck\'s real trip; cut a loop that never sees the depot.', 'bad'); }
+      if (Sx.indexOf(0) >= 0) { return api.fb(fb, 'Convention: one cut per loop <b>without</b> the depot is enough, so S holds customers only. (A cut for a set that contains the depot would not be wrong, but it is not needed.) The loop through Düsseldorf is the truck\'s real trip; cut a loop that never sees the depot.', ''); }
       var hit = sol.loops.filter(function (L) { return L.length === Sx.length && L.every(function (v) { return sel[v]; }); })[0];
       if (hit) { S = Sx; phase = 'rhs'; api.fb(fb, 'S = ' + setLabel(S) + ' is a short cycle: ' + S.length + ' cities, ' + S.length + ' connections inside, no depot. Now the right‑hand side.', 'good'); return render(); }
       var c = inside(Sx);
@@ -314,7 +314,7 @@ if (typeof module !== 'undefined') module.exports = TSPKit;
       else {
         phase = 'pick';
         api.fb(fb, story + 'Still ' + nl + ' loops.<br>AURA: "' + auraSays[r % auraSays.length].replace('{Z}', sol.obj).replace('{L}', nl) + '" ' + vaneSays[r % vaneSays.length] +
-          (cuts.length === 1 ? '<br><b>That was the first cut, shown in full.</b> The next one we do together.' : cuts.length === 2 ? '<br><b>From now on you cut alone.</b>' : ''), cuts.length <= 2 ? 'good' : 'bad');
+          (cuts.length === 1 ? '<br><b>That was the first cut, shown in full.</b> The next one we do together.' : cuts.length === 2 ? '<br><b>From now on you cut alone.</b>' : ''), 'good');
       }
       render();
     }

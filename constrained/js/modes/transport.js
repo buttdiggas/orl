@@ -5,7 +5,7 @@ G.modes.transport = function (root, cfg, api) {
   var sup = cfg.sup.slice(), dem = cfg.dem.slice(), c = cfg.c.map(function (r) { return r.slice(); }), rows = cfg.rows.slice(), cols = cfg.cols.slice();
   var m = sup.length, n, X = null, basic = null, phase = 'balance', ptr = [0, 0], remS, remD, u = [], v = [], ent = null, path = [], sel = {}, iter = 0, lastCost = null;
   var tS = sup.reduce(function (a, b) { return a + b; }, 0), tD = dem.reduce(function (a, b) { return a + b; }, 0);
-  var allocs = 0, order = [], potStep = 0, known = null, evalStep = 0, fDemo = null, fGuide = null, shownF = {}, lastF = 0, lastD = 0, history = [], prevCost = null;
+  var allocs = 0, order = [], potStep = 0, known = null, evalStep = 0, fDemo = null, fGuide = null, shownF = {}, lastF = 0, lastD = 0, history = [], prevCost = null, degenSteps = 0;
   var first = (function () { try { var s = sessionStorage.getItem('seen-transport'); sessionStorage.setItem('seen-transport', '1'); return !s; } catch (e) { return true; } })();
   var op = first ? ' open' : '';
 
@@ -234,28 +234,37 @@ G.modes.transport = function (root, cfg, api) {
       };
     } else if (phase === 'delta') {
       var minus = path.filter(function (_, k) { return k % 2 === 0; });
-      task.innerHTML = '<h3>Step 6 · How many crates can we shift?</h3><p>The red (−Δ) routes each lose Δ crates: ' + minus.map(function (p) { return rt(p[0], p[1]) + ' has ' + X[p[0]][p[1]]; }).join(', ') + '. No route can ship fewer than 0 crates, so <b>Δ = the smallest of these</b>. That route drops out of the plan.</p>' +
+      task.innerHTML = '<h3>Step 6 · How many crates can we shift?</h3><p>The red (−Δ) routes each lose Δ crates: ' + minus.map(function (p) { return rt(p[0], p[1]) + ' has ' + X[p[0]][p[1]]; }).join(', ') + '. No route can ship fewer than 0 crates, so <b>Δ = the smallest of these</b>. That route drops out of the plan. (If a red cell holds a degenerate 0, Δ = 0 is the honest answer.)</p>' +
         numRow('dl', 'Δ =', 'Shift Δ crates');
       onEnter('dl');
       task.querySelector('#ok').onclick = function () {
         var d = Math.min.apply(null, minus.map(function (p) { return X[p[0]][p[1]]; })), vv = val('dl');
-        if (vv !== d) { api.mistake(); return api.fb(fb, vv > d ? 'Too many: some red route would ship a negative number of crates. Take the minimum over the red cells only.' : 'We want to shift as many crates as possible (each saves ' + f(ent[0], ent[1]) + ' €). Take the minimum over the red cells, not over all cells.', 'bad'); }
+        if (vv !== d) { api.mistake(); return api.fb(fb, vv > d ? 'Too many: some red route would ship a negative number of crates. Take the minimum over the red cells only.' + (d === 0 ? ' A red cell holding 0 crates (a degenerate basic cell) allows Δ = 0.' : '') : 'We want to shift as many crates as possible (each saves ' + f(ent[0], ent[1]) + ' €). Take the minimum over the red cells, not over all cells.', 'bad'); }
         lastF = f(ent[0], ent[1]); lastD = d; prevCost = cost();
         X[ent[0]][ent[1]] = d; basic[ent[0]][ent[1]] = true;
         path.forEach(function (p, k) { X[p[0]][p[1]] += k % 2 === 0 ? -d : d; });
         var leave = minus.find(function (p) { return X[p[0]][p[1]] === 0; }); basic[leave[0]][leave[1]] = false;
-        var e0 = ent; ent = null; path = []; sel = {}; iter++; phase = 'costN'; u = []; v = [];
+        var e0 = ent; ent = null; path = []; sel = {}; iter++; u = []; v = [];
+        if (d === 0) { // degenerate pivot: no crate moves, only the basis changes
+          degenSteps++; lastCost = prevCost; history.push(prevCost + ' (degenerate)');
+          api.fb(fb, '<b>Degenerate step.</b> A −Δ cell (' + rt(leave[0], leave[1]) + ') already held 0 crates, so Δ = 0: <b>no crate moves</b> and the cost stays <b>' + prevCost + ' €</b>, so nothing is saved this time. Only the basis changes: the 0 moves from ' + rt(leave[0], leave[1]) + ' to ' + rt(e0[0], e0[1]) + ', which gives new hidden prices u, v. Carry on with them.', 'good');
+          phase = 'pot'; startPot(); render(); return;
+        }
+        phase = 'costN';
         api.fb(fb, 'Shifted Δ = ' + d + ' crates: ' + rt(e0[0], e0[1]) + ' now carries ' + d + ', and ' + rt(leave[0], leave[1]) + ' drops to 0 and leaves the plan. Every café still gets its order.', 'good'); render();
       };
     } else {
       var ref = [460, 440, 430], same = history.join() === ref.join(), plan = [];
+      var greedy = '<details' + op + '><summary>The other start: Greedy (cheapest cell first)</summary><p><b>Rule:</b> instead of the top‑left corner, always fill the <b>cheapest</b> cell still open with as many crates as possible. Leave the 0‑€ dummy column N4* until last, otherwise Greedy would "ship" the cheapest crates to nobody first.</p>' +
+        '<p class="mono" style="font-size:14px">A1→N1 (2 €): 10 · A1→N2 (3 €): 30 · A2→N3 (3 €): 70 · A3→N2 (6 €): 20 · then N4*: A2 20, A3 30<br>cost = 10×2 + 30×3 + 70×3 + 20×6 = 20 + 90 + 210 + 120 = <b>440 €</b></p>' +
+        '<p>6 = m + n − 1 basic cells, so MODI can start from it. Greedy (440 €) starts closer to the optimum than NWC (460 €); MODI decides in both cases, and from 440 € one more shift reaches 430 €.</p></details>';
       for (var i3 = 0; i3 < m; i3++) for (var j3 = 0; j3 < n; j3++) if (basic[i3][j3] && X[i3][j3] > 0) plan.push(rt(i3, j3) + ' ' + X[i3][j3] + (cols[j3] === 'N4*' ? ' (not baked)' : ''));
       task.innerHTML = '<h3>Recap · optimal plan: ' + cost() + ' € per morning</h3><ul class="recap">' +
-        '<li><b>What we computed:</b> the cheapest delivery plan. Costs ' + history.join(' → ') + ' €' + (same ? '' : ' (the textbook run, with the 0 placed to the right, goes 460 → 440 → 430 €)') + '. Plan: ' + plan.join(', ') + '. The crates "sent" to N4* are spare oven capacity.</li>' +
+        '<li><b>What we computed:</b> the cheapest delivery plan. Costs ' + history.join(' → ') + ' €' + (same ? '' : ' (the textbook run, with the 0 placed to the right, goes 460 → 440 → 430 €)') + '.' + (degenSteps ? ' ' + degenSteps + ' of your steps ' + (degenSteps > 1 ? 'were' : 'was') + ' <b>degenerate</b> (Δ = 0): only the basis changed, the cost did not. That is legal and normal; MODI just needs another round.' : '') + ' Plan: ' + plan.join(', ') + '. The crates "sent" to N4* are spare oven capacity.</li>' +
         '<li><b>Why it works:</b> f is exactly the € saved per crate moved around a loop. When no unused route has f &gt; 0, no shift can save money, so the plan is optimal.</li>' +
-        '<li><b>Typical exercise:</b> balance with a dummy (cost 0), NWC or Greedy start and its cost, u and v with v<sub>1</sub> = 0, all f = u + v − c, the zig‑zag path, Δ, the leaving cell and the new cost.</li>' +
+        '<li><b>Typical exercise:</b> balance with a dummy (cost 0), NWC or Greedy start and its cost (see below), u and v with v<sub>1</sub> = 0, all f = u + v − c, the zig‑zag path, Δ, the leaving cell and the new cost.</li>' +
         '<li><b>Classic pitfall:</b> the degenerate 0. When a row and a column run out together, the NWC must still place a basic cell holding 0 crates; without it there are fewer than m + n − 1 = ' + (m + n - 1) + ' basic cells and the hidden prices cannot be computed. Also: f &gt; 0 means improving only with f = u + v − c.</li></ul>' +
-        '<button class="btn" id="nx">Send the plan to the bakeries ▸</button>';
+        greedy + '<button class="btn" id="nx">Send the plan to the bakeries ▸</button>';
       task.querySelector('#nx').onclick = api.done;
     }
     table();
@@ -284,7 +293,7 @@ G.modes.transport = function (root, cfg, api) {
       var mx = maxF();
       if (mx.f <= 0) { api.mistake(); return api.fb(fb, 'f = ' + f(i, j) + ' here: sending crates on ' + rt(i, j) + ' would ' + (f(i, j) < 0 ? 'add ' + (-f(i, j)) + ' € each' : 'save nothing') + '. No route has f > 0, so nothing can improve the plan.', 'bad'); }
       if (f(i, j) !== mx.f) { api.mistake(); return api.fb(fb, 'f = ' + f(i, j) + ' here' + (f(i, j) > 0 ? ' (saves ' + f(i, j) + ' € per crate)' : (f(i, j) < 0 ? ' (each crate would cost ' + (-f(i, j)) + ' € more)' : '')) + '. The standard rule takes the <b>largest</b> f: +' + mx.f + '.', 'bad'); }
-      ent = [i, j]; sel = {}; phase = 'cyc'; api.fb(fb, 'Entering route ' + rt(i, j) + ' with f = +' + mx.f + ': every crate moved there saves ' + mx.f + ' €. Now: how do we move crates without breaking any order?', 'good'); render();
+      ent = [i, j]; sel = {}; phase = 'cyc'; api.fb(fb, 'Entering route ' + rt(i, j) + ' with f = +' + mx.f + ': every crate moved there saves ' + mx.f + ' €, if any crate can be moved (the loop decides). Now: how do we move crates without breaking any order?', 'good'); render();
     } else if (phase === 'cyc') {
       if (ent[0] === i && ent[1] === j) return api.fb(fb, 'That is the entering cell (+Δ); it is already on the loop. Click the yellow cells.', '');
       if (!basic[i][j]) return api.fb(fb, 'A zig‑zag path turns only at used (yellow) cells: an unused route has no crates to take away or add to safely.', 'bad');
@@ -300,7 +309,16 @@ G.modes.transport = function (root, cfg, api) {
   }
   root.querySelector('#hint').onclick = function () {
     api.hint();
-    if (phase === 'pot') { var p = potentials(); known = { u: {}, v: {} }; p.u.forEach(function (x, i) { known.u[i] = x; }); p.v.forEach(function (x, j) { known.v[j] = x; }); potStep = order.length; render(); return api.fb(fb, 'Hidden prices filled in. Check one: pick a yellow cell and verify u + v = its € per crate. Then press Check.', ''); }
+    if (phase === 'pot') { // reveal one equation per hint, keep what the player typed
+      var typed = {}; tb.querySelectorAll('[data-u],[data-v]').forEach(function (e) { typed[e.dataset.u !== undefined ? 'u' + e.dataset.u : 'v' + e.dataset.v] = e.value; });
+      var nxt = order.filter(function (o) { return known[o.k][o.x] === undefined; })[0];
+      if (!nxt) return api.fb(fb, 'All hidden prices are already given. Press Check.', '');
+      var oth = nxt.k === 'u' ? 'v' + sub(nxt.j) + ' = ' + known.v[nxt.j] : 'u' + sub(nxt.i) + ' = ' + known.u[nxt.i];
+      if ((nxt.k === 'u' ? known.v[nxt.j] : known.u[nxt.i]) === undefined) { var pp = potentials(); oth = nxt.k === 'u' ? 'v' + sub(nxt.j) + ' = ' + pp.v[nxt.j] : 'u' + sub(nxt.i) + ' = ' + pp.u[nxt.i]; }
+      known[nxt.k][nxt.x] = nxt.val; potStep = order.length; render();
+      tb.querySelectorAll('[data-u],[data-v]').forEach(function (e) { var k = e.dataset.u !== undefined ? 'u' + e.dataset.u : 'v' + e.dataset.v; if (!e.readOnly && typed[k] !== undefined) e.value = typed[k]; });
+      return api.fb(fb, 'One equation: route ' + rt(nxt.i, nxt.j) + ' is used and costs ' + c[nxt.i][nxt.j] + ' €, and ' + oth + '. So <b>' + nxt.k + sub(nxt.x) + ' = ' + nxt.val + '</b> (now filled in). Carry on from there.', '');
+    }
     var msg = { balance: 'Σa − Σd = ' + tS + ' − ' + tD + ' crates.', nwc: 'Current corner: ' + rt(ptr[0], ptr[1]) + ' (row ' + (ptr[0] + 1) + ', column ' + (ptr[1] + 1) + '). Quantity = min(' + (remS ? remS[ptr[0]] : '') + ', ' + (remD ? remD[ptr[1]] : '') + ').', degen: 'The basis needs m + n − 1 cells; the standard method places a 0 either right or down.', cost0: 'Cost = Σ crates × € per crate over the yellow cells.', costN: 'Shortcut: new cost = old cost − f × Δ = ' + prevCost + ' − ' + lastF + ' × ' + lastD + '.',
       eval: 'f = u + v − c. Find the largest positive f.', cyc: 'Start at the +Δ cell, go along its column to a yellow cell, then along that row to another yellow cell, and so on until you are back in the starting row.', delta: 'Minimum crate count among the red cells.' }[phase];
     api.fb(fb, msg || '', '');

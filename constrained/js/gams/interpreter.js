@@ -14,7 +14,7 @@ var GAMS = (function () {
     149: 'Uncontrolled set entered as constant', 170: 'Domain violation for element', 184: 'Domain list redefined', 256: 'Error(s) in analyzing solve statement.',
     257: 'Solve statement not checked because of previous errors', 409: "Unrecognizable item - skip to find a new statement\n       looking for a ';' or a key word to get started again", 191: 'Closing quote missing',
     302: "Not supported in AURA's GAMS: loop/for/while/repeat/if, file/put and execute statements (solve each scenario as its own run)",
-    300: 'Nonlinear term: AURA can only solve linear models (LP/MIP)', 301: 'Objective variable must be a scalar, free variable (template: "The objective function value is ALWAYS declared as a free variable!")'
+    300: 'Nonlinear term: AURA can only solve linear models (LP/MIP)', 301: 'Objective variable must be a scalar, free variable (declare the objective as a plain Variable, not Positive)'
   };
 
   // run() never throws: any unexpected JS exception becomes an 'internal error' result

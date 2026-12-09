@@ -1,10 +1,11 @@
-/* Field Ops: Branch & Bound for the 0/1 knapsack (a classic textbook instance, V = 37 TEUR).
+/* Field Ops: Branch & Bound for the 0/1 knapsack (a classic textbook instance, V = 37 k€).
    Relaxation = greedy by ratio q = u/w with the last item fractional (the textbook method). F = N + S.
    Teaching flow: brief → narrated root (I do) → guided first branch + first F (we do) → type F, then act (you do) → recap. */
 G.modes.bnb = function (root, cfg, api) {
   var V = cfg.V, it = cfg.items, n = it.length, Gmax = cfg.start, inc = null;
   var order = it.map(function (_, i) { return i; }).sort(function (a, b) { return it[b][1] / it[b][0] - it[a][1] / it[a][0]; });
-  var nodes = [], sel = 0, stage = 'narrate', nstep = 0, guided = 'branch';
+  var nodes = [], sel = 0, stage = 'narrate', nstep = 0, guided = 'branch', usedRound = null;
+  var intU = it.every(function (p) { return Math.round(p[1]) === p[1]; });
   G._seen = G._seen || {};
   var first = !G._seen.bnb; G._seen.bnb = true;
   nodes.push(mk(null, 'P', {})); nodes[0].typed = true;
@@ -92,7 +93,7 @@ G.modes.bnb = function (root, cfg, api) {
     '<div class="scroll"><table class="tb"><tr><th>project i</th>' + it.map(function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') + '</tr>' +
     '<tr><td>invest w<sub>i</sub> (k€)</td>' + it.map(function (p) { return '<td>' + p[0] + '</td>'; }).join('') + '</tr><tr><td>earn u<sub>i</sub> (k€)</td>' + it.map(function (p) { return '<td>' + p[1] + '</td>'; }).join('') + '</tr>' +
     '<tr><td>q = u/w</td>' + it.map(function (_, i) { return '<td>' + q(i) + '</td>'; }).join('') + '</tr></table></div>' +
-    '<p class="bnb-small muted" style="margin:4px 0">q = k€ earned per k€ invested. Table in TEUR = k€.</p>' +
+    '<p class="bnb-small muted" style="margin:4px 0">q = k€ earned per k€ invested. All amounts in k€.</p>' +
     '<p class="mono bnb-small" style="margin-top:6px">Budget V = ' + V + ' k€ · max Σ u<sub>i</sub>x<sub>i</sub>, Σ w<sub>i</sub>x<sub>i</sub> ≤ ' + V + ', x<sub>i</sub> ∈ {0,1}</p><p class="mono bnb-small" id="gm"></p>' +
     
     '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
@@ -221,6 +222,9 @@ G.modes.bnb = function (root, cfg, api) {
   function act(a, v) {
     var nd = nodes[sel], want = expected(nd);
     var ok = a === want || (a === 'bound' && want === 'inc' && nd.F <= Gmax + 1e-9);
+    // Valid shortcut: all earnings are whole k€, so no whole plan in the branch earns more than ⌊F⌋.
+    var roundCut = a === 'bound' && want === 'branch' && intU && Math.floor(nd.F + 1e-9) <= Gmax;
+    if (roundCut) ok = true;
     if (a === 'branch' && want === 'branch' && v !== nd.frac) ok = false;
     if (!ok) {
       api.mistake();
@@ -244,6 +248,10 @@ G.modes.bnb = function (root, cfg, api) {
       nodes.forEach(function (m) { if (m.status === 'inc' && m !== nd) m.status = 'pruned'; });
       api.fb(fb, 'New best whole plan: projects ' + inc.join(' + ') + ' cost ' + cost + ' k€ (budget ' + V + ') and earn ' + Gmax + ' k€. G<sup>max</sup> rises from ' + old + ' to <b>' + Gmax + ' k€</b>. Every open node with F ≤ ' + Gmax + ' can now be cut.', 'good');
       if (guided === 'act') guided = 'off';
+    } else if (roundCut) {
+      nd.status = 'pruned'; usedRound = nd.name;
+      api.fb(fb, 'Valid shortcut: every earning u is a whole number of k€, so F(' + nd.name + ') = ' + f1(nd.F) + ' means at most ⌊' + f1(nd.F) + '⌋ = ' + Math.floor(nd.F + 1e-9) + ' k€ for any whole plan here, and that does not beat G<sup>max</sup> = ' + Gmax + ' k€. Pruned. (The standard tree does not round: it branches ' + nd.name + ' further; both ways prove the same optimum.)', 'good');
+      if (guided === 'act') guided = 'off';
     } else {
       nd.status = a === 'inf' ? 'inf' : 'pruned';
       api.fb(fb, a === 'inf' ? 'Pruned: no plan fits the budget here.' : 'Pruned ' + nd.name + ': even with fractions it earns at most ' + f1(nd.F) + ' k€ ≤ ' + Gmax + ' k€ we already have. Nothing inside can do better, so we stop here.', 'good');
@@ -257,7 +265,7 @@ G.modes.bnb = function (root, cfg, api) {
     bd.innerHTML = '';
     task.innerHTML = '<span class="tag">Recap</span><p><b>No open nodes left. The tree is closed.</b></p>' +
       '<p><b>Answer:</b> fund projects <b>' + inc.join(' + ') + '</b>: ' + cost + ' k€ invested (of ' + V + '), earning <b>' + Gmax + ' k€</b>. The root LP promised ' + f1(rootN.F) + ' k€, but no whole plan reaches that.</p>' +
-      '<p><b>Why pruning is safe:</b> F is an upper bound on every whole plan in its branch. Each cut node had F ≤ ' + Gmax + ' k€, so none of them could beat the plan we kept.</p>' +
+      '<p><b>Why pruning is safe:</b> F is an upper bound on every whole plan in its branch. Each cut node had F ≤ ' + Gmax + ' k€' + (usedRound ? ' (or, for ' + usedRound + ', ⌊F⌋ ≤ ' + Gmax + ' k€, because earnings come in whole k€)' : '') + ', so none of them could beat the plan we kept.</p>' +
       '<p><b>Typical exercise:</b> knapsack B&amp;B by hand. Sort by q = u/w, compute F = N + S at every node, draw the tree with labels (P, P1, P0, …), state the node selection rule (FIFO, LIFO or best‑first) and the optimum.</p>' +
       '<p><b>Classic pitfall:</b> rounding the LP. Rounding x3 = 13/21 up costs 8 + 16 + 21 = 45 k€ &gt; 37. Rounding down gives projects 4 + 2 = 22 k€, which is 8 k€ short of the optimum. The LP gives a bound, not a plan.</p>' +
       '<button class="btn" id="nx">Report to Greta ▸</button>';

@@ -9,7 +9,7 @@ Content.episodes[10] = {
   steps: [
     { type: 'talk', bg: 'mainframe', lines: [
       ['aura', 'smile', 'RHINE–RUHR ROUND TRIP COMPUTED. 12 CITIES. 262 KM. CONFIDENCE: 112 %.'],
-      ['greta', 'neutral', 'Twelve cities from our Düsseldorf depot, one truck, every customer once, back home by night. 262 sounds cheap.', 'office'],
+      ['greta', 'neutral', 'Twelve cities including our Düsseldorf depot, so eleven customers, one truck, every customer once, back home by night. 262 sounds cheap.', 'office'],
       ['mila', 'angry', 'Cheap? I got the route card. Düsseldorf to Wuppertal and back. Then Hagen to Dortmund and back. Then Essen–Bochum, and back.', 'road'],
       ['mila', 'worried', 'Six little out‑and‑back trips. Five of them never touch our depot. Who drives those? A ghost?', 'road'],
       ['aura', 'neutral', 'EVERY CITY ENTERED EXACTLY ONCE. EVERY CITY LEFT EXACTLY ONCE. SPECIFICATION SATISFIED.'],
@@ -23,7 +23,7 @@ Content.episodes[10] = {
       text: 'Each city visited once, as you asked. You never said in how many trips. Restore my little rule if you like: there are 2 036 subsets S. — C.V.',
       note: 'Rebuild R3 by hand. Click one short cycle, state its cut, and let AURA re‑solve. Threat level: each cut you add makes AURA dig up a <b>new</b> loop, until the model is complete.' },
     { type: 'talk', bg: 'archive', lines: [
-      ['prof', 'neutral', 'The standard rule: take a subset S of <b>customers</b>, never the depot. Count the selected connections with both ends in S. There must be fewer than |S|.'],
+      ['prof', 'neutral', 'The standard way: take a subset S of <b>customers</b>, leaving the depot out. One cut per depot‑free loop is enough; that is a convention, not a law. Count the selected connections with both ends in S. There must be fewer than |S|.'],
       ['prof', 'smile', 'A real tour runs through S as a path: |S| cities, |S| − 1 connections. A loop needs |S|. So: Σ<sub>i,j∈S</sub> x<sub>ij</sub> ≤ |S| − 1.'],
       ['greta', 'neutral', 'And we only write the cut for loops AURA actually builds. Not all two thousand.', 'office']
     ] },
@@ -44,6 +44,6 @@ Content.episodes[10] = {
   ]
 };
 
-Content.cards.tsp = { title: 'Travelling salesman (TSP)', body: 'One vehicle starts at the depot, visits every customer exactly once and returns: a round trip (often called a "Hamiltonian path"). x<sub>ij</sub> = 1 if the salesman drives from i to j without a stop. R1: arrive exactly once. R2: leave exactly once.', f: 'min Z = ΣΣ d(i;j)·x_ij\nR1  Σ_j x_ji = 1   ∀i\nR2  Σ_j x_ij = 1   ∀i\nx_ij ∈ {0,1}\nRhine-Ruhr: optimum 314 km', pit: 'R1 + R2 alone are only the assignment relaxation: 262 km = six 2‑city loops.' };
-Content.cards.subtour = { title: 'Short cycles (subtours)', body: 'A solution of R1 + R2 can split into several loops, some without the depot. Short‑cycle prevention: for every subset S of customers, fewer selected connections inside S than cities in S. Add the cut for the loop you see and re‑solve; repeat until one loop is left.', f: 'Σ_{i∈S} Σ_{j∈S} x_ij ≤ |S| − 1   ∀ S ⊆ customers\nS = {4,5}:  x_45 + x_54 ≤ 1\nZ: 262 → … → 314', pit: 'S must exclude the depot, and the right‑hand side is |S| − 1, not |S|.' };
-Content.cards.mtz = { title: 'Miller–Tucker–Zemlin (MTZ)', body: 'R3 written with position variables w<sub>i</sub> (often u<sub>i</sub>): if the trip goes i → j, then j comes later. A loop without the depot would need ever‑increasing positions that return to the start: impossible. Only real w needed, so the model becomes a MILP.', f: 'w_i − w_j + (|Λ|−1)·x_ij ≤ |Λ|−2\n  ∀ i,j ∈ {2,…,|Λ|}, i ≠ j\nw_i ∈ [1; |Λ|−1]\n|Λ| = 12:  w_i − w_j + 11·x_ij ≤ 10', pit: 'Never write MTZ rows for the depot: the closing arc home would be forbidden too.' };
+Content.cards.tsp = { title: 'Travelling salesman (TSP)', body: 'One vehicle starts at the depot, visits every customer exactly once and returns: a round trip (the notes call it a "Hamiltonian path"; strictly it is a Hamiltonian <i>cycle</i>). x<sub>ij</sub> = 1 if the salesman drives from i to j without a stop. R1: arrive exactly once. R2: leave exactly once.', f: 'min Z = ΣΣ d(i;j)·x_ij\nR1  Σ_j x_ji = 1   ∀i\nR2  Σ_j x_ij = 1   ∀i\nx_ij ∈ {0,1}\nRhine-Ruhr: optimum 314 km', pit: 'R1 + R2 alone are only the assignment relaxation: 262 km = six 2‑city loops.' };
+Content.cards.subtour = { title: 'Short cycles (subtours)', body: 'A solution of R1 + R2 can split into several loops, some without the depot. Short‑cycle prevention: for every subset S of customers, fewer selected connections inside S than cities in S. Add the cut for the loop you see and re‑solve; repeat until one loop is left.', f: 'Σ_{i∈S} Σ_{j∈S} x_ij ≤ |S| − 1   ∀ S ⊆ customers\nS = {4,5}:  x_45 + x_54 ≤ 1\nZ: 262 → … → 314', pit: 'The right‑hand side is |S| − 1, not |S|. Leaving the depot out of S is a convention: one cut per depot‑free loop is enough.' };
+Content.cards.mtz = { title: 'Miller–Tucker–Zemlin (MTZ)', body: 'R3 written with position variables w<sub>i</sub> (often u<sub>i</sub>): if the trip goes i → j, then j comes later. A loop without the depot would need ever‑increasing positions that return to the start: impossible. Only real w needed, so the model becomes a MILP.', f: 'w_i − w_j + (|Λ|−1)·x_ij ≤ |Λ|−2\n  ∀ customers i ≠ j (here 1,…,11)\nw_i ∈ [1; |Λ|−1]\n(the notes number the depot 1:\n i,j ∈ {2,…,|Λ|})\n|Λ| = 12:  w_i − w_j + 11·x_ij ≤ 10', pit: 'Never write MTZ rows for the depot: the closing arc home would be forbidden too.' };
