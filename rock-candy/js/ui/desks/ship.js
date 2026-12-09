@@ -3,7 +3,8 @@
  * until vm.unlocks.solveShip, and price setting per territory/product with a demand-curve preview.
  *
  * mount(root, vm, cmd) → {update(vm), unmount()}
- * Bench(spec) → workbench object (exported for tests): spec = {rows:[{id,name}], cols:[{id,name}], sup:[kg], dem:[kg], c:[[¢/kg]]}
+ * Bench(spec) → workbench object (exported for tests): spec = {rows:[{id,name}], cols:[{id,name}], sup:[kg], dem:[kg], c:[[¢/kg]],
+ *                 shortCost?:[¢/kg per column for a dummy row], practice?:bool}  — B.nontrivial = more than one row after balancing
  *
  * VM (ShipVM). Quantities dag, money cents.
  * {
@@ -15,7 +16,9 @@
  *                  price:{HC:cents, BR:cents}, refPrice:{HC:cents, BR:cents},  // planned price per kg; reference price
  *                  curve:{HC:{q0:dag, p0:cents, eps:1.6}} | null,           // demand preview Q = q0·(P/p0)^−eps
  *                  curvePts:{HC:[{price:cents, q:dag}]} | null}],          // OR explicit curve points (wins over curve)
- *   cost:     {'N5|N1': 47, ...},                                  // integer cents per kg shipped on that relation
+ *   cost:     {'N5|N1': 470, ...},                                 // integer cents per kg shipped on that relation (= what the books charge)
+ *   tableaux: {HC:{rows,cols,sup,dem,c,shortCost}} | null,          // the Professor's transport instance per product (workbench numbers)
+ *   hub:      {node:'N11', name} | null,                              // for the practice tableau
  *   ship:     [{from:'N5', to:'N1', p:'HC', q:dag}],               // current plan
  *   unlocks:  {solveShip:false},
  *   solve:    null | {p:'HC', status:'optimal', obj:cents, ship:[...]},       // last solver result (unlocked only)
@@ -41,7 +44,10 @@ RC.ui.ship = (function () {
     var rowIds = spec.rows.map(function (r) { return r.id; }), colIds = spec.cols.map(function (r) { return r.id; });
     var m = sup.length, n = dem.length, X = null, basic = null, ptr = [0, 0], remS, remD, u = [], v = [], ent = null, path = [], sel = {};
     var tS = sup.reduce(function (a, b) { return a + b; }, 0), tD = dem.reduce(function (a, b) { return a + b; }, 0);
-    var dummy = tS > tD ? 'col' : tS < tD ? 'row' : null;
+    var dummy = tS > tD ? 'col' : tS < tD ? 'row' : null, shortCost = spec.shortCost || dem.map(function () { return 0; });
+    var anyShortCost = shortCost.some(function (x) { return x > 0; });
+    B.practice = !!spec.practice;
+    B.nontrivial = m + (dummy === 'row' ? 1 : 0) > 1;   // one row and no shortfall: NWC is optimal at once, nothing to learn
     function short(s) { return esc(s); }
     function fb(t, k) { B.fb = { text: t, kind: k || '' }; }
     function bad(t) { B.mistakes++; fb(t, 'bad'); if (B.onMistake) B.onMistake(B.phase); }
@@ -109,7 +115,7 @@ RC.ui.ship = (function () {
       var ph = B.phase;
       if (ph === 'balance') {
         return '<h3>Step 1 · Balance the tableau</h3><p>Total supply Σa = <b>' + tS + '</b> kg, total forecast demand Σd = <b>' + tD + '</b> kg. A transport tableau needs Σa = Σd. ' +
-          (dummy === 'col' ? 'Add a dummy column <b>“carry over”</b> (stock you keep) with cost 0.' : 'Add a dummy row <b>“shortfall”</b> (demand you cannot serve) with cost 0.') +
+          (dummy === 'col' ? 'Add a dummy column <b>“carry over”</b> (stock you keep) with cost 0.' : 'Add a dummy row <b>“shortfall”</b> (demand you cannot serve). Unserved demand is not free: a kg short in a town loses its price there. Only the difference between towns matters (the total shortfall is fixed), so its cost in each column is <b>your price there minus your lowest town price</b>, in ¢/kg' + (anyShortCost ? ' (filled in for you).' : ': 0 everywhere this week, because your prices are equal.')) +
           ' <b>How many kg does it hold?</b></p><div class="row"><input class="num" data-fk="bdd" data-bin="dd" inputmode="numeric" aria-label="dummy quantity in kg"><button type="button" class="btn small" data-bact="balance">Add dummy</button></div>';
       }
       if (ph === 'nwc') return '<h3>Step 2 · North-West-Corner rule</h3><p>Click the cell that receives the next allocation. The bench fills in min(remaining supply, remaining demand). Costs are ignored at this step.</p><p class="mono">Remaining supply: ' + remS.join(' / ') + ' · remaining demand: ' + remD.join(' / ') + '</p>';
@@ -126,8 +132,8 @@ RC.ui.ship = (function () {
       if (ph === 'eval') return '<h3>Step 4 · Read the evaluation numbers</h3><p>f = u + v − c. f &gt; 0 means each kg moved into that cell <b>saves</b> f cents. Click the cell that should <b>enter</b> the basis, or declare the plan optimal.</p><button type="button" class="btn small" data-bact="opt">All f ≤ 0: optimal!</button>';
       if (ph === 'cyc') return '<h3>Step 5 · Zig-zag path</h3><p>The entering cell is marked <b>+Δ</b>. Click the <b>basic</b> cells that form the closed path (alternating row and column moves, turning only at basic cells), then confirm.</p><button type="button" class="btn small" data-bact="cyc">Confirm path</button>';
       if (ph === 'delta') return '<h3>Step 6 · How much can we shift?</h3><p>Δ = the smallest quantity among the <b>−Δ</b> cells (red outline). That cell leaves the basis.</p><div class="row"><input class="num" data-fk="bdl" data-bin="dl" inputmode="numeric" aria-label="delta in kg"><button type="button" class="btn small" data-bact="delta">Shift Δ</button></div>';
-      return '<h3>Optimal plan: ' + cost() + ' ¢</h3><p>Cost path: ' + B.costs.join(' → ') + ' ¢. Every f ≤ 0, so no relation can lower the cost.' + (dummy === 'col' ? ' The dummy column is stock you keep for next week.' : dummy === 'row' ? ' The dummy row is demand nobody serves.' : '') + '</p>' +
-        '<button type="button" class="btn small" data-bact="use">Use this plan ▸</button>';
+      return '<h3>Optimal plan: ' + cost() + ' ¢</h3><p>Cost path: ' + B.costs.join(' → ') + ' ¢. Every f ≤ 0, so no relation can lower the cost.' + (dummy === 'col' ? ' The dummy column is stock you keep for next week.' : dummy === 'row' ? ' The dummy row is demand nobody serves.' : '') + (dummy === 'row' ? ' The cost includes the price differences on the dummy row; freight alone is Σ over the real cells.' : '') + '</p>' +
+        (B.practice ? '<button type="button" class="btn small" data-bact="use">Done: unlock the Professor ▸</button>' : '<button type="button" class="btn small" data-bact="use">Use this plan ▸</button>');
     };
 
     B.cell = function (i, j) {
@@ -156,7 +162,7 @@ RC.ui.ship = (function () {
         var need = Math.abs(tS - tD);
         if (val !== need) return bad('The dummy absorbs what is left over: |Σa − Σd|.');
         if (dummy === 'col') { dem.push(need); cols.push('carry over'); colIds.push(null); c.forEach(function (r) { r.push(0); }); }
-        else { sup.push(need); rows.push('shortfall'); rowIds.push(null); c.push(dem.map(function () { return 0; })); }
+        else { sup.push(need); rows.push('shortfall'); rowIds.push(null); c.push(dem.map(function (_, j) { return shortCost[j] || 0; })); }
         init(); fb('Balanced: ' + Math.max(tS, tD) + ' = ' + Math.max(tS, tD) + '. ' + (dummy === 'col' ? 'The ' + need + ' kg in “carry over” stay in stock.' : 'The ' + need + ' kg of “shortfall” is demand you will not serve.'), 'good');
       } else if (a === 'degen') {
         if (d === 'diag') return bad('Then the plan would have only m + n − 2 basic cells, and the potentials could not all be computed. Place a 0 in a neighbouring cell.');
@@ -166,7 +172,7 @@ RC.ui.ship = (function () {
         fb('A degenerate basic cell holding 0. It looks empty but belongs to the basis, so there are m + n − 1 = ' + (m + n - 1) + ' basic cells.', 'good');
         B.phase = ptr[0] >= m || ptr[1] >= n ? 'cost0' : 'nwc';
       } else if (a === 'cost') {
-        if (val !== cost()) return bad('Multiply each basic quantity (kg) by its cost (the small number, ¢/kg) and add them up. Dummy cells cost 0.');
+        if (val !== cost()) return bad('Multiply each basic quantity (kg) by its cost (the small number, ¢/kg) and add them up, dummy cells included (carry-over cells cost 0).');
         B.costs.push(val); fb('Total cost ' + val + ' ¢' + (B.phase === 'cost0' ? '. A legal plan, but is it optimal? Ask MODI.' : '.'), 'good'); B.phase = 'pot'; u = []; v = [];
       } else if (a === 'pot') {
         var U2 = d.u, V2 = d.v, wrong = [];
@@ -233,7 +239,7 @@ RC.ui.ship = (function () {
     var d = '';
     for (var k = 0; k <= N; k++) { var P = Pmin + (Pmax - Pmin) * k / N; d += (k ? 'L' : 'M') + x(Q(P)).toFixed(1) + ' ' + y(P).toFixed(1); }
     var pc = Math.max(Pmin, Math.min(Pmax, price)), qc = Q(pc);
-    var s = '<svg class="rc-curve" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Demand curve: at ' + U.price(price) + ' per kg the forecast market demand is about ' + U.kgNum(qc) + ' kg per week">' +
+    var s = '<svg class="rc-curve" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Sales curve: at ' + U.price(price) + ' per kg the forecast is about ' + U.kgNum(qc) + ' kg per week">' +
       '<g stroke="#1a1612" stroke-opacity=".12">' + [0.25, 0.5, 0.75].map(function (f) { return '<path d="M' + L + ' ' + (T + f * (H - T - B)).toFixed(0) + 'H' + (W - R) + '"/>'; }).join('') + '</g>' +
       '<path d="M' + L + ' ' + T + 'V' + (H - B) + 'H' + (W - R) + '" fill="none" stroke="#1a1612" stroke-width="2"/>' +
       '<path d="M' + L + ' ' + y(ref).toFixed(1) + 'H' + (W - R) + '" stroke="#1f6f6b" stroke-width="1.5" stroke-dasharray="5 4"/>' +
@@ -244,7 +250,7 @@ RC.ui.ship = (function () {
       '<text x="' + (L - 4) + '" y="' + (T + 8) + '" text-anchor="end" font-size="10" fill="#1a1612">' + U.price(Pmax).replace('.00', '') + '</text>' +
       '<text x="' + (L - 4) + '" y="' + (H - B) + '" text-anchor="end" font-size="10" fill="#1a1612">' + U.price(Pmin).replace('.00', '') + '</text>' +
       '<text x="' + (W - R) + '" y="' + (H - B + 14) + '" text-anchor="end" font-size="10" fill="#1a1612">' + U.kgNum(qmax) + ' kg</text>' +
-      '<text x="' + L + '" y="' + (H - 4) + '" font-size="10" fill="#1a1612">Q kg/week (market) →</text>' +
+      '<text x="' + L + '" y="' + (H - 4) + '" font-size="10" fill="#1a1612">' + (pts ? 'your kg/week →' : 'Q kg/week (market) →') + '</text>' +
       '<text x="10" y="' + (T + 50) + '" font-size="10" fill="#1a1612" transform="rotate(-90 10 ' + (T + 50) + ')">P $/kg ↑</text></svg>';
     return { svg: s, q: qc };
   }
@@ -259,18 +265,36 @@ RC.ui.ship = (function () {
     function qOf(from, to, p) { var q = 0; (cur.ship || []).forEach(function (s) { if (s.from === from && s.to === to && s.p === p) q += s.q; }); return q; }
     function costOf(from, to) { var c = (cur.cost || {})[from + '|' + to]; return c === undefined ? null : c; }
     function benchSpec() {
-      var p = ui.p, S = (cur.supply || []).filter(function (s) { return ((s.stock || {})[p] || 0) >= 100; });
+      var p = ui.p, tb = cur.tableaux && cur.tableaux[p];
+      if (ui.practice) return practiceSpec();
+      if (tb) {   // the Professor's own instance: same rounding, same rows (kitchen, stocked hub), demand net of corner stock
+        var keepR = [], keepC = [];
+        tb.sup.forEach(function (q, i) { if (q > 0) keepR.push(i); }); tb.dem.forEach(function (q, j) { if (q > 0) keepC.push(j); });
+        return { rows: keepR.map(function (i) { return tb.rows[i]; }), cols: keepC.map(function (j) { return tb.cols[j]; }),
+          sup: keepR.map(function (i) { return tb.sup[i]; }), dem: keepC.map(function (j) { return tb.dem[j]; }),
+          c: keepR.map(function (i) { return keepC.map(function (j) { return tb.c[i][j]; }); }), shortCost: keepC.map(function (j) { return (tb.shortCost || [])[j] || 0; }) };
+      }
+      var S = (cur.supply || []).filter(function (s) { return ((s.stock || {})[p] || 0) >= 100; });
       var T = (cur.territories || []).filter(function (t) { return ((t.demand || {})[p] || 0) >= 100; });
       return {
         rows: S.map(function (s) { return { id: s.node, name: s.name || s.node }; }), cols: T.map(function (t) { return { id: t.node, name: t.name || t.node }; }),
-        sup: S.map(function (s) { return Math.floor(s.stock[p] / 100); }), dem: T.map(function (t) { return Math.round(t.demand[p] / 100); }),
+        sup: S.map(function (s) { return Math.floor(s.stock[p] / 100); }), dem: T.map(function (t) { return Math.floor(t.demand[p] / 100); }),
         c: S.map(function (s) { return T.map(function (t) { var c = costOf(s.node, t.node); return c === null ? 999 : c; }); })
       };
     }
+    // practice tableau (two sources) for weeks whose real tableau has one source and no shortfall: real freight costs,
+    // made-up stock ("last week's van left 30 kg at the truck-stop hub")
+    function practiceSpec() {
+      var k = (cur.supply || [])[0] || { node: 'N5', name: 'Kitchen' }, h = cur.hub || { node: 'N11', name: 'Hub' };
+      var T = (cur.territories || []).slice(0, 4), dem = [20, 15, 25, 15].slice(0, T.length);
+      return { practice: true, rows: [{ id: k.node, name: k.name || k.node }, { id: h.node, name: (h.name || h.node) + ' (practice)' }],
+        cols: T.map(function (t) { return { id: t.node, name: t.name || t.node }; }), sup: [45, 30], dem: dem,
+        c: [k.node, h.node].map(function (i) { return T.map(function (t) { var c = costOf(i, t.node); return c === null ? 999 : c; }); }) };
+    }
     function ensureBench() {
-      var spec = benchSpec(), sig = ui.p + JSON.stringify(spec);
+      var spec = benchSpec(), sig = ui.p + (ui.practice ? 'P' : '') + JSON.stringify(spec);
       if (bench && sig === benchSig) return spec;
-      if (bench && bench.phase !== 'balance') benchNote = 'The stock or forecast changed, so the workbench restarted with the new numbers.';
+      if (bench && bench.phase !== 'balance' && !!bench.practice === !!ui.practice) benchNote = 'The stock or forecast changed, so the workbench restarted with the new numbers.';
       benchSig = sig;
       bench = spec.rows.length && spec.cols.length ? Bench(spec) : null;
       if (bench) bench.onMistake = function (step) { cmd('mistake', { desk: 'ship', step: step }); };
@@ -309,8 +333,11 @@ RC.ui.ship = (function () {
     function benchHtml() {
       ensureBench();
       if (!bench) return '<p class="muted">No stock of this product to ship (or no forecast demand). Cook first.</p>';
+      var triv = !bench.practice && !bench.nontrivial && !(cur.unlocks && cur.unlocks.solveShip);
       return (benchNote ? '<div class="fb" role="status">' + esc(benchNote) + '</div>' : '') +
-        '<p class="muted">Rows: stock in whole kg. Columns: forecast demand in kg. The small number is the cost in ¢ per kg. Highlighted cells are basic.</p>' +
+        (bench.practice ? '<div class="fb" role="status">Practice tableau: your real freight costs, made-up stock (say last week\'s van left 30 kg at the hub). <button type="button" class="btn small ghost" data-act="real">Back to this week\'s tableau</button></div>' :
+          triv ? '<div class="fb" role="status">This week\'s tableau has one source and enough stock: the North-West-Corner plan is already optimal, there is nothing to choose. You can still fill it in, but to unlock the Professor <button type="button" class="btn small" data-act="practice">Solve a practice tableau with two sources ▸</button></div>' : '') +
+        (bench.practice ? '' : '<p class="muted">Rows: stock in whole kg. Columns: kg you expect to sell in each town at your price, minus stock already there (the Professor\'s numbers). The small number is the cost in ¢ per kg, exactly what the books charge. Highlighted cells are basic.</p>') +
         '<div class="scroll">' + bench.tableHtml() + '</div><div class="rc-bench-task">' + bench.taskHtml() + '</div>' +
         '<div class="fb ' + esc(bench.fb.kind) + '" role="status" aria-live="polite">' + bench.fb.text + '</div>' +
         '<div class="row"><button type="button" class="btn small ghost" data-act="hint">Hint</button><span class="muted small">mistakes: ' + bench.mistakes + '</span></div>';
@@ -322,8 +349,8 @@ RC.ui.ship = (function () {
         var cv = curveSvg(t, p, U), price = (t.price || {})[p] || 0;
         return '<div class="rc-pcard"><h3>' + esc(t.name || t.node) + ' <span class="mono muted">' + esc(t.node) + '</span></h3>' +
           '<div class="row"><span class="rc-lab">Your price ' + esc(p) + '</span>' + U.stepper({ key: 'price:' + t.node + ':' + p, value: price, min: 0, step: 50, big: 500, fmt: 'price', unit: '$/kg', label: 'price of ' + p + ' in ' + (t.name || t.node) + ', dollars per kg' }) + '</div>' +
-          (typeof cv === 'string' ? cv : cv.svg + '<p class="small">At <b class="mono">' + U.price(price) + '/kg</b> buyers in this town want about <b class="mono">' + U.kgNum(cv.q) + ' kg</b> a week (all sellers together)' + ((t.refPrice || {})[p] ? '; usual price ' + U.price(t.refPrice[p]) + '/kg' : '') + '.</p>') + '</div>';
-      }).join('') + '</div><p class="muted small">Curve = whole-market demand before rivals and the street dealer take their share (constant elasticity, forecast). Higher price → fewer kg, but more per kg.</p>';
+          (typeof cv === 'string' ? cv : cv.svg + '<p class="small">At <b class="mono">' + U.price(price) + '/kg</b> you can expect to sell about <b class="mono">' + U.kgNum(cv.q) + ' kg</b> here this week' + (t.curvePts ? '' : ' (whole market, all sellers)') + ((t.refPrice || {})[p] ? '; usual price ' + U.price(t.refPrice[p]) + '/kg' : '') + '.</p>') + '</div>';
+      }).join('') + '</div><p class="muted small">Curve = the kg YOU sell at each price, from the market rule itself: your share against the rival (at its prices of last week) and the street dealer, times a market that shrinks as prices rise. A forecast, not a promise. Higher price → fewer kg, but more per kg.</p>';
     }
 
     function render() {
@@ -353,7 +380,7 @@ RC.ui.ship = (function () {
           '<p class="rc-how"><b>How to read:</b> ◆ kitchen, ■ hub, ● town; grey lines are roads (km); coloured arrows are the kg you plan to send.</p><div class="rc-map-fig">' + RC.ui.map.svg(mvm, { id: mapUid, compact: true, crop: true }) + '</div>' +
           '<details class="rc-listview"><summary>List view (table)</summary>' + RC.ui.map.listView(mvm) + '</details></section>' +
           '<section class="panel rc-ship-work">' + views + (ui.view === 'bench' ? benchHtml() : tableauHtml()) + solve + '</section>' +
-          '<section class="panel rc-ship-price"><h2 class="h3">Prices · ' + esc(p) + ' per town ($ per kg)</h2><p class="rc-how"><b>How to read:</b> the curve shows how many kg buyers want (across) at each price (up). The blue dot is your price; the dashed line is the usual price.</p>' + pricesHtml() +
+          '<section class="panel rc-ship-price"><h2 class="h3">Prices · ' + esc(p) + ' per town ($ per kg)</h2><p class="rc-how"><b>How to read:</b> the curve shows how many kg you can expect to sell (across) at each price (up). The blue dot is your price; the dashed line is the usual price.</p>' + pricesHtml() +
           '<div class="rc-cta">' + (v.msg && v.msg.text ? '<div class="fb ' + esc(v.msg.kind || '') + '" role="status">' + esc(v.msg.text) + '</div>' : '') +
           '<button type="button" class="btn stamp" data-act="done">' + (v.done ? 'Shipping plan ✓' : 'Lock shipping plan ▶') + '</button></div></section></div>';
       });
@@ -390,7 +417,8 @@ RC.ui.ship = (function () {
         benchNote = '';
         if (a === 'use') {
           var plan = bench.plan().map(function (x) { return { from: x.from, to: x.to, p: ui.p, q: x.kg * 100 }; });
-          cmd('workbench-done', { p: ui.p, ship: plan, cost: bench.cost() });
+          if (bench.practice) { cmd('workbench-done', { p: ui.p, practice: true, nontrivial: true, cost: bench.cost() }); ui.practice = false; render(); return; }
+          cmd('workbench-done', { p: ui.p, ship: plan, cost: bench.cost(), nontrivial: bench.nontrivial });
           ui.view = 'plan'; render(); return;
         }
         if (a === 'pot') {
@@ -416,7 +444,9 @@ RC.ui.ship = (function () {
             root.querySelectorAll('[data-bv]').forEach(function (x) { x.value = h.fill.v[+x.dataset.bv]; });
           }
           cmd('hint', { desk: 'ship', step: bench.phase });
-        } else if (a === 'solve') cmd('solve-ship', { p: ui.p });
+        } else if (a === 'practice') { ui.practice = true; benchNote = ''; render(); }
+        else if (a === 'real') { ui.practice = false; benchNote = ''; render(); }
+        else if (a === 'solve') cmd('solve-ship', { p: ui.p });
         else if (a === 'apply') cmd('apply-ship', { p: ui.p });
         else if (a === 'done') cmd('ship-done');
       })];

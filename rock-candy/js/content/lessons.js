@@ -33,7 +33,7 @@ RC.content.lessons = (function () {
       'S_{SUG} = {legal, smugA}      S_{CS} = S_{FC} = {grocery}'
     ],
     params: [
-      'π̂_{p} forecast price ($/kg)   D̂_{p} forecast kg at that price, minus stock on hand',
+      'π̂_{p} forecast price ($/kg)   D̂_{p} kg new batches can sell: HC = forecast this week − HC on hand; BR (sells next week) = forecast next week − BR left over after this week',
       'c_{rs} price of r at source s ($/kg)   I_{r} stock at the kitchen (kg)',
       'yld = (12.5, 12) kg/batch     σ = 6 kg SYR per BR batch',
       'oc = ($65.25, $43.00) per batch: stove energy + wages + packaging'
@@ -153,7 +153,7 @@ RC.content.lessons = (function () {
         cards: [
           { id: 'm-ok', ok: true, text: 'yld_{p}·n_{p} ≤ D̂_{p}   ∀p ∈ P   (forecast at your prices)',
             line: 'yld_{p}·n_{p} ≤ D̂_{p}        ∀p ∈ P           (forecast)',
-            why: 'Revenue π̂·yld·n is only real up to what the market will take at that price. One row per product.' },
+            why: 'Revenue π̂·yld·n is only real up to what the market will take at that price. One row per product. (The Professor writes it with a sales variable: s_{p} ≤ yld_{p}·n_{p} and s_{p} ≤ D̂_{p}, so a last batch that only partly sells still counts what it sells; with whole batches the two forms can differ by one batch.)' },
           { id: 'm-none', ok: false, tag: 'MD-NODEMAND', text: 'no market row: whatever we cook will sell',
             why: 'Then the LP cooks to capacity whatever the price, and the post-mortem shows unsold crates. The forecast is a constraint.' },
           { id: 'm-ge', ok: false, tag: 'M-01', text: 'yld_{p}·n_{p} ≥ D̂_{p}   ∀p ∈ P',
@@ -173,7 +173,7 @@ RC.content.lessons = (function () {
     brief: 'Candy in the freezer earns nothing. Write the shipping week as a transport problem: supply rows (where stock sits), demand columns (the four territories: Dulce Springs N1, Alcott N3, Las Brasas N4, Santa Rosalia N12), and a cost per kg on each cell. ' +
       'If you have more candy than the corners will buy, the rest must go somewhere in the tableau.',
     sets: ['S = stock locations (rows i)      T = {N1, N3, N4, N12} (columns j)'],
-    params: ['a_{i} kg on hand at i     b_{j} forecast kg at j     c_{ij} $/kg on the cheapest road i→j'],
+    params: ['a_{i} kg on hand at i     b_{j} forecast kg at j     c_{ij} ¢/kg on the cheapest road i→j (10¢ × km, exactly what the books charge)'],
     slots: [
       { id: 'tvars', kind: 'one', head: 'Variables', q: 'What do we decide?', ph: 'Variables   ???',
         cards: [
@@ -185,7 +185,7 @@ RC.content.lessons = (function () {
           { id: 't-bin', ok: false, tag: 'MD-BINARY', text: 'x_{ij} ∈ {0, 1} = do we drive from i to j?',
             why: 'That decides whether a road is used, not how much travels on it. The transport model ships kg.' },
           { id: 't-van', ok: false, tag: 'M-21', text: 'N_{ij} = x_{ij} / 300 vans on (i;j)',
-            why: 'A van count must be a whole number (N_{ij} ∈ ℤ, x_{ij} ≤ 300·N_{ij}). x/300 gives half-vans. In M0 the cost is per kg, so no van count is needed.' }
+            why: 'A van count must be a whole number (N_{ij} ∈ ℤ, x_{ij} ≤ 300·N_{ij}). x/300 gives half-vans. In M0 the books charge freight per kg (c_{ij} = 10¢ × road km, the number in each cell), so no van count is needed; counting vans with a cost per run is a fixed-charge model (M1).' }
         ] },
       { id: 'tsup', kind: 'one', head: 'Supply', q: 'Supply rows (one per row i of the tableau)', ph: 's.t.  supply ???',
         cards: [
@@ -237,6 +237,20 @@ RC.content.lessons = (function () {
     done: 'Balanced transport model. Start with the north-west corner, then let MODI (u_{i} + v_{j} = c_{ij} on basic cells, f_{ij} = u_{i} + v_{j} − c_{ij}) tell you which empty cell improves the plan.'
   };
 
+  // the same slot for a week where demand exceeds supply (Σb > Σa): the Model Desk picks the variant from this week's tableau
+  var tdumShort = { id: 'tdum', kind: 'one', head: 'Dummy', q: 'Demand Σb_{j} is larger than supply Σa_{i}. How do we balance the tableau?', ph: '      balance ???',
+    cards: [
+      { id: 'tm-ok', ok: true, text: 'Add a dummy row d ("shortfall"), a_{d} = Σb_{j} − Σa_{i}',
+        line: 'dummy row d "shortfall": a_{d} = Σ_{j} b_{j} − Σ_{i} a_{i}   (demand nobody serves)',
+        why: 'The dummy row supplies the kg you do not have: whatever it "ships" to a town is demand left unserved. Now Σ supply = Σ demand. Its cost is the price you lose per kg there; with equal prices in every town that is the same everywhere, so it can be written as 0.' },
+      { id: 'tm-none', ok: false, tag: 'M-14', text: 'No dummy: the missing candy is not our problem',
+        why: 'Then the "=" demand columns cannot all hold. The tableau must balance before NWC can start.' },
+      { id: 'tm-col', ok: false, tag: 'M-14', text: 'Add a dummy column ("carry over")',
+        why: 'A dummy column is for the opposite case, supply larger than demand (stock you keep). Here demand is the larger side, so the dummy is a row.' },
+      { id: 'tm-all', ok: false, tag: 'M-14', text: 'Dummy row with a_{d} = Σb_{j}',
+        why: 'Then supply now exceeds demand. The dummy takes only the difference Σb − Σa.' }
+    ] };
+
   // ------------------------------------------------------------------ Logbook cards
   var logbook = [
     { id: 'lp-formulation', concept: 'LP formulation', title: 'Decide, want, obey',
@@ -248,8 +262,8 @@ RC.content.lessons = (function () {
       back: 'Rounding can violate a row (only 2 tanks) or miss the integer optimum. Keep n integer and use branch and bound; the relaxation is an upper bound for a max problem.',
       topic: 'integer programming; misconception M-08' },
     { id: 'shadow-price', concept: 'Shadow prices', title: 'What is one more kg of sugar worth?',
-      front: 'Your sugar row has a shadow price of $12/kg. The smuggler wants $7/kg. Buy?',
-      back: 'Yes, up to the range where the dual stays valid: one more kg of sugar raises the optimal profit by about $12, more than its $7 cost. A shadow price of 0 means the resource is idle (slack > 0): buying more is waste. Complementary slackness: slack · dual = 0.',
+      front: 'Your sugar row has a shadow price of exactly $7.00/kg, the price the smuggler charges. Is sugar your bottleneck?',
+      back: 'No. Buying is inside the model and the smuggler still had sugar, so one more kg in stock only saves the $7 you would pay for it: the dual of a balance row with an open purchase column equals the marginal purchase price. If the border closed (no seller left), the dual would jump to what a kg earns in candy, and then a seller asking less than that is a deal. A shadow price of 0 means the resource is idle (slack > 0). Complementary slackness: slack · dual = 0.',
       formula: 'π_{i} = ∂F*/∂b_{i};   s_{i}·π_{i} = 0', topic: 'duality; §8.3 of the economy file' },
     { id: 'byproduct', concept: 'By-product / joint production', title: 'One batch, two outputs',
       front: 'Each BR batch yields 12 kg of crystal and 6 kg of syrup that replaces corn syrup. How do you model it?',
@@ -345,7 +359,15 @@ RC.content.lessons = (function () {
     409: 'Probably a missing ; on the line before the marker, so the start of the next statement was not found.'
   };
 
-  return { desks: { cook: cook, ship: ship }, logbook: logbook, detectors: detectors, gamsErrors: gamsErrors };
+  // ship desk for this week's balance: short = true (Σb > Σa) swaps the dummy slot for the dummy-row variant
+  function shipDesk(short) {
+    if (!short) return ship;
+    var d = {}; Object.keys(ship).forEach(function (k) { d[k] = ship[k]; });
+    d.slots = ship.slots.map(function (sl) { return sl.id === 'tdum' ? tdumShort : sl; });
+    d.brief = ship.brief.replace('If you have more candy than the corners will buy, the rest must go somewhere in the tableau.', 'This week the corners want more candy than you have: the missing kg must show up somewhere in the tableau.');
+    return d;
+  }
+  return { desks: { cook: cook, ship: ship }, shipDesk: shipDesk, logbook: logbook, detectors: detectors, gamsErrors: gamsErrors };
 })();
 
 if (typeof module !== 'undefined') module.exports = RC.content.lessons;

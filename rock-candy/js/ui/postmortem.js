@@ -13,7 +13,7 @@
  *   cashBefore: cents | null,       // for the cash formula (optional)
  *   fixedLines: [{label:'Freezer truck', cents:30000}] | null,   // breakdown of costs.fixed (optional)
  *   buyLines:   [{item:'SUG', src:'legal', q:dag, price:cents}] | null,  // breakdown of costs.ingredients (optional; else report.decisions.plan.buy)
- *   shipLines:  [{from,to,p,q:dag, cpk:cents per kg}] | null,   // breakdown of costs.transport (optional)
+ *   shipLines:  [{from,to,p,q:dag, cpk:cents per kg, km}] | null,   // breakdown of costs.transport (optional; lane cost = q × cpk)
  *   markets: {N1:{HC:{total:dag, Q:dag, sellers:[{pid,sold}]}}} | null,  // realised market per town×product: total = Σ sold by ALL sellers (spill-over incl.)
  *   rival: null | {name:'Tuco', profit:cents}   // name from RC.content.cast,           // rival's result this week (optional)
  *   prompt: 'Which constraint binds, and what is it worth?',      // the explain prompt for this week
@@ -29,11 +29,11 @@ RC.ui.postmortem = (function () {
   var LAYER = {
     cook: { title: 'Cook · product mix', teach: 'The best mix puts each batch where it earns the most per unit of the binding resource. Look at the row with the highest shadow price: every batch that uses it must pay at least that price back.' },
     ship: { title: 'Ship · transport', teach: 'Kilos sent to the wrong town, or left at the kitchen while a town ran dry. In MODI terms every empty cell with f = u + v − c > 0 is money left on the road.' },
-    price: { title: 'Price · territory', teach: 'Too high and the street dealer takes your buyers; too low and you give margin away. With constant elasticity ε > 1 the revenue-best price is P = c·ε / (ε − 1), where c is the marginal cost of one more kg there.' }
+    price: { title: 'Price · territory', teach: 'Too high and the street dealer and the rival take your buyers; too low and you give margin away. Raise the price while the margin you gain on the kg you still sell beats the margin you lose on the kg that walk away. With limited stock, the best price is where demand just meets the stock you delivered.' }
   };
   var SHADOW = {
     SUG: { unit: 'kg sugar', why: 'one more kg of sugar' }, CS: { unit: 'kg corn syrup', why: 'one more kg of corn syrup' }, FC: { unit: 'kg flavour', why: 'one more kg of flavour' },
-    stoveH: { unit: 'stove hour', why: 'one more stove hour' }, labourH: { unit: 'labour hour', why: 'one more labour hour' }, tank: { unit: 'tank', why: 'one more crystal tank' }
+    stoveH: { unit: 'stove hour', why: 'one more stove hour' }, labourH: { unit: 'crew hour', why: 'one more crew hour (after wages)' }, tank: { unit: 'tank', why: 'one more crystallisation tank (its batch sells next week)' }
   };
 
   function mount(root, vm, cmd) {
@@ -93,8 +93,8 @@ RC.ui.postmortem = (function () {
     }
     function shipF() {
       var lanes = cur.shipLines || ((((cur.report || {}).transport || {}).lanes || []).map(function (l) { return { from: l.from, to: l.to, p: l.p || '', q: l.q, cost: l.cost, km: l.km, runs: l.runs }; }));
-      var t = lanes.filter(function (s) { return s.q; }).map(function (s) { return U.kgNum(s.q) + ' kg ' + esc(s.p) + ' ' + esc(nm(s.from)) + '→' + esc(nm(s.to)) + (s.cpk !== undefined ? ' × ' + U.price(s.cpk) : s.cost !== undefined ? ' (' + (s.runs || 1) + ' run' + ((s.runs || 1) > 1 ? 's' : '') + (s.km ? ', ' + s.km + ' km' : '') + ': ' + mny(s.cost) + ')' : ''); });
-      return 'transport = Σ<sub>relations</sub> kg × cost per kg on the relation' + (t.length ? '<br>= ' + t.join(' + ') : '') + '<br>= ' + mny(((cur.report || {}).costs || {}).transport || 0);
+      var t = lanes.filter(function (s) { return s.q; }).map(function (s) { return U.kgNum(s.q) + ' kg ' + esc(s.p) + ' ' + esc(nm(s.from)) + '→' + esc(nm(s.to)) + (s.cpk !== undefined ? ' × ' + U.price(s.cpk) + (s.km ? ' (' + s.km + ' km × 10¢)' : '') : s.cost !== undefined ? ': ' + mny(s.cost) : ''); });
+      return 'transport = Σ<sub>relations</sub> kg × c<sub>ij</sub>, with c<sub>ij</sub> = 10¢ per kg per road km (the cost in each tableau cell)' + (t.length ? '<br>= ' + t.join(' + ') : '') + '<br>= ' + mny(((cur.report || {}).costs || {}).transport || 0);
     }
     function fixedF(amt) {
       var t = (cur.fixedLines || []).map(function (f) { return esc(f.label) + ' ' + mny(f.cents); });
@@ -134,33 +134,43 @@ RC.ui.postmortem = (function () {
 
     function gapSection(r) {
       var hs = r.hindsight || {}, opt = hs.profit, mine = r.profit || 0, gap = hs.gap !== undefined ? hs.gap : (opt !== undefined ? opt - mine : null);
-      var frac = opt > 0 ? Math.max(0, mine) / opt : null;
+      var hasV = typeof hs.optValue === 'number' && typeof hs.playerValue === 'number';
+      var frac = hasV ? (hs.optValue > 0 ? Math.max(0, hs.playerValue) / hs.optValue : null) : (opt > 0 ? Math.max(0, mine) / opt : null);
+      var optTip = 'The best plan found by playing candidate plans through <b>this week\'s real market</b> (the same simulation as your books, the rival\'s real plan): prices from 0.5 to 2 × the usual price, shipping, and cook mixes around the best one. ' +
+        'This is the cash profit that plan really earns' + (hs.stockValue !== undefined ? ', plus ' + mny(hs.stockValue) + ' of stock it leaves for next week' : '') + '. You could not know this market in advance: it is the yardstick, not the target.';
+      var gapTip = hasV ? 'gap = (best profit + stock value) − (your profit + stock value) = (' + mny(opt) + ' + ' + mny(hs.stockValue || 0) + ') − (' + U.money(hs.playerProfit !== undefined ? hs.playerProfit : mine) + ' + ' + mny(hs.playerStock || 0) + ') = ' + mny(gap) +
+        '. Stock counts at next week\'s worth (blue rock in the tank at 60 % of its usual price, hard candy and ingredients at what they would cost to replace), because blue rock cooked now sells next week.' : 'gap = optimum − your profit.';
+      if (hs.gapPct !== undefined) gapTip += ' gap % = gap / value of the best plan = ' + U.pct(hs.gapPct / 100) + '.';
       var h = '<div class="rc-gap-head">' +
         '<div class="rc-kpi"><span class="rc-lab">Your profit</span><b class="mono">' + U.fx(U.money(mine), 'From the waterfall: revenue − costs.') + '</b></div>' +
-        '<div class="rc-kpi"><span class="rc-lab">Hindsight optimum</span><b class="mono">' + U.fx(opt === undefined ? '—' : U.money(opt), 'The best plan for <b>the same revealed demand</b> (the market as it actually cleared this week, with the rival’s real offers), solved as an LP/MIP over cook, ship and price. You could not know this demand in advance; it is the yardstick, not the target.') + '</b></div>' +
-        '<div class="rc-kpi"><span class="rc-lab">Gap</span><b class="mono neg">' + U.fx(gap === null ? '—' : U.money(gap), 'gap = optimum − your profit = ' + (opt === undefined ? '?' : mny(opt)) + ' − ' + U.money(mine) + (hs.gapPct !== undefined ? '; gap % = gap / optimum = ' + U.pct(hs.gapPct > 1 ? hs.gapPct / 100 : hs.gapPct) : '') + '.') + '</b></div>' +
+        '<div class="rc-kpi"><span class="rc-lab">Best plan found</span><b class="mono">' + U.fx(opt === undefined ? '—' : U.money(opt), optTip) + '</b></div>' +
+        '<div class="rc-kpi"><span class="rc-lab">Gap</span><b class="mono neg">' + U.fx(gap === null ? '—' : U.money(gap), gapTip) + '</b></div>' +
         (cur.rival ? '<div class="rc-kpi"><span class="rc-lab">' + esc(cur.rival.name) + '’s profit (rival)</span><b class="mono">' + U.money(cur.rival.profit) + '</b></div>' : '') + '</div>';
       if (frac !== null) {
-        h += '<div class="rc-bullet" role="img" aria-label="You reached ' + U.pct(frac) + ' of the hindsight optimum"><span class="rc-bullet-bar"><i style="width:' + Math.min(100, frac * 100).toFixed(1) + '%"></i><b style="left:100%"></b></span><span class="mono">' + U.pct(frac) + ' of optimum</span></div><p class="rc-how"><b>How to read:</b> the black bar is your profit, the red tick is the optimum (100%). Below: how much each decision layer cost you.</p>';
+        h += '<div class="rc-bullet" role="img" aria-label="You reached ' + U.pct(frac) + ' of the best plan"><span class="rc-bullet-bar"><i style="width:' + Math.min(100, frac * 100).toFixed(1) + '%"></i><b style="left:100%"></b></span><span class="mono">' + U.pct(frac) + ' of best</span></div><p class="rc-how"><b>How to read:</b> the black bar is your result (profit + stock value), the red tick is the best plan found (100%). Below: how much each decision layer cost you.</p>';
       }
       var ex = hs.explain || [];
       h += '<div class="rc-layers">' + (ex.length ? ex.map(function (e) {
         var L = LAYER[e.layer] || { title: e.layer, teach: '' };
         return '<article class="rc-layer"><header><span class="tag ' + (e.loss > 0 ? 'red' : 'teal') + '">' + esc(L.title) + '</span><b class="mono ' + (e.loss > 0 ? 'neg' : '') + '">' +
-          U.fx(e.loss > 0 ? U.money(-e.loss) : U.money(0), 'Layer loss = profit of the optimum − profit when only this layer of your plan is replaced by the optimum’s, everything else kept. Layer losses need not add up exactly to the gap (layers interact).', { cls: 'sm' }) + '</b></header>' +
+          U.fx(e.loss > 0 ? U.money(-e.loss) : U.money(0), 'Layers are measured one after the other on the same market: first only your prices change (price), then also your shipping (ship), then everything including the cook (cook). A layer\'s loss is what its step adds, so the three losses add up exactly to the gap.', { cls: 'sm' }) + '</b></header>' +
           '<p>' + esc(e.text || '') + '</p><p class="rc-teach">' + esc(L.teach) + '</p></article>';
       }).join('') : '<p class="muted">No layer breakdown this week.</p>') + '</div>';
       return h;
     }
 
     function shadowSection(r) {
-      var sp = r.shadow || {}, keys = Object.keys(sp);
+      var sp = r.shadow || {}, keys = Object.keys(sp), mp = cur.marginal || {};
       if (!keys.length) return '<p class="muted">No shadow prices (the mix LP was not solvable at your prices).</p>';
       return '<ul class="rc-shadow">' + keys.map(function (k) {
-        var d = SHADOW[k] || { unit: k, why: 'one more unit of ' + k }, val = sp[k] || 0;
-        return '<li>' + U.chip(val, d.unit, (val > 0 ? capFirst(d.why) + ' would have earned ' + U.money(val, { cents: true }) + ' more.' : capFirst(d.why) + ' is worth nothing: the row had slack.')) +
-          ' <span class="small">' + (val > 0 ? '<b>binding</b>: pay up to ' + U.money(val, { cents: true }) + ' for ' + esc(d.why) + '.' : 'slack: buying more would not help.') + '</span>' +
-          U.fx('<span class="small">why?</span>', 'Shadow price π = the dual value of the row in the cook LP at your prices: ∂(optimal profit) / ∂(right-hand side). Valid only while the basis stays the same (a small change).', { cls: 'sm inl' }) + '</li>';
+        var d = SHADOW[k] || { unit: k, why: 'one more unit of ' + k }, val = sp[k] || 0, m = mp[k];
+        if (val > 0 && m && Math.abs(val - m.price) <= 1) {
+          return '<li>' + U.chip(val, d.unit, 'Equals the price at ' + m.name + '.') + ' <span class="small"><b>= purchase price</b>: buying from ' + esc(m.name) + ' was still open, so one more kg in stock only saves what it costs to buy. Not a bottleneck.</span>' +
+            U.fx('<span class="small">why?</span>', 'Buying is part of the cook LP. While a seller still has stock, one more kg on the shelf replaces one kg bought, so the dual of the balance row is the marginal purchase price. Only when every seller is capped (border closed) does the dual show what a kg earns in candy.', { cls: 'sm inl' }) + '</li>';
+        }
+        return '<li>' + U.chip(val, d.unit, (val > 0 ? capFirst(d.why) + ' would have added ' + U.money(val, { cents: true }) + ' in your model.' : capFirst(d.why) + ' is worth nothing: the row had slack.')) +
+          ' <span class="small">' + (val > 0 ? '<b>binding</b>: worth up to ' + U.money(val, { cents: true }) + ' for ' + esc(d.why) + '.' : 'slack: more would not help.') + '</span>' +
+          U.fx('<span class="small">why?</span>', 'Shadow price π = the dual value of the row in the cook LP at your prices and forecast: ∂(optimal profit) / ∂(right-hand side). Valid only while the basis stays the same (a small change).', { cls: 'sm inl' }) + '</li>';
       }).join('') + '</ul>';
     }
     function capFirst(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -200,7 +210,7 @@ RC.ui.postmortem = (function () {
       var h = '<p class="rc-heat-l mono">' + U.fx(b0.val + '/100 <span class="tag" style="background:' + b0.color + '">' + b0.word + '</span> → ' + b1.val + '/100 <span class="tag" style="background:' + b1.color + (b1.i >= 3 ? ';color:#f3e9d2' : '') + '">' + b1.word + '</span>',
         'heat after = clamp(0, 100, 0.70 × heat before + inflow) = 0.70 × ' + b0.val + ' + ' + (tot / 10).toFixed(1) + ' → ' + b1.val + '. Heat decays 30% a week; the inflow is the sum of the parts below.') + '</p>';
       h += '<div class="rc-heat-parts">' + keys.map(function (k) {
-        var v = parts[k] || 0, fx = { cook: 'cooking: kitchen activity this week', ship: 'routes: Σ loaded arcs h<sub>a</sub> × vehicle factor', sell: 'sales: Σ η<sub>p</sub> × m<sub>j</sub> × kg sold', facility: 'facility: weekly heat of each kitchen (1.0, +0.1 per week at the same spot)' }[k];
+        var v = parts[k] || 0, fx = { cook: 'buying: +0.5 heat per 100 kg of black-market sugar (kitchen activity itself adds none)', ship: 'routes: Σ loaded arcs h<sub>a</sub> × vehicle factor', sell: 'sales: Σ η<sub>p</sub> × m<sub>j</sub> × kg sold', facility: 'facility: weekly heat of each kitchen (1.0, +0.1 per week at the same spot, at most 2.0)' }[k];
         return '<div class="rc-hp"><span class="rc-hp-k">' + k + '</span><span class="rc-hp-bar"><i style="width:' + (v / mx * 100).toFixed(1) + '%"></i></span><span class="mono">' + U.fx('+' + (v / 10).toFixed(1) + ' heat', fx, { cls: 'sm' }) + '</span></div>';
       }).join('') + '</div>';
       return h;
@@ -219,12 +229,12 @@ RC.ui.postmortem = (function () {
           '<section class="panel rc-pm-head"><span class="tag red">Case file · week ' + (cur.week || r.week || '') + '</span><h2>Post-mortem</h2>' +
           '<p class="muted">What you did against the best plan for the market that actually showed up. Click any number (ƒ) to see its formula.</p>' + gapSection(r) + '</section>' +
           '<section class="panel rc-pm-pl"><h2 class="h3">Profit &amp; loss</h2><p class="rc-how"><b>How to read:</b> money in dollars this week. Each bar starts where the one above ended: green adds money, red hatched takes it away, the yellow bar is what is left (profit).</p>' + waterfall(r) + misc(r) + '</section>' +
-          '<section class="panel rc-pm-shadow"><h2 class="h3">Shadow prices</h2><p class="rc-how"><b>How to read:</b> what one more unit of a resource (kg of sugar, stove hour, tank) would have added to your best profit this week, in dollars. $0.00 = you had some left over.</p>' + shadowSection(r) + '</section>' +
+          '<section class="panel rc-pm-shadow"><h2 class="h3">Shadow prices</h2><p class="rc-how"><b>How to read:</b> in the model of your plan (the forecast, not the real market): what one more unit of a resource (kg of sugar, stove hour, tank) would have added to the best profit of that model, in dollars. $0.00 = you had some left over; a value equal to a purchase price means you could simply have bought more.</p>' + shadowSection(r) + '</section>' +
           saulSection(r) + '<section class="panel rc-pm-sales"><h2 class="h3">Sales</h2><p class="rc-how"><b>How to read:</b> one row per town and candy. market kg = what all buyers in that town bought this week, from every seller (you, rivals, the street dealer); sold kg = your part of it (your share of the buyers, plus buyers a sold-out rival turned away, minus what you could not deliver); share = your slice of the buyers; price in $ per kg.</p>' + salesTable(r) + '</section>' +
           '<section class="panel rc-pm-heat"><h2 class="h3">Heat (SEA attention, 0–100)</h2><p class="rc-how"><b>How to read:</b> heat at the start → end of the week (out of 100), then what added heat this week. Higher bands bring SEA sweeps and raids later in the season.</p>' + heatSection(r) + '</section>' +
           '<section class="panel rc-pm-explain"><h2 class="h3"><label for="pm-ex">Explain your plan in one line</label></h2>' +
           '<p class="muted">' + esc(cur.prompt || 'Which constraint bound this week, and what was it worth?') + '</p>' +
-          '<textarea id="pm-ex" data-fk="pm-ex" rows="2" maxlength="280" aria-describedby="pm-ex-n" placeholder="e.g. Stove hours bound at 30 h, worth $41/h, so I cooked rock candy first.">' + esc(draft) + '</textarea>' +
+          '<textarea id="pm-ex" data-fk="pm-ex" rows="2" maxlength="280" aria-describedby="pm-ex-n" placeholder="e.g. Both tanks were full (shadow price $969 each), so blue rock was the limit; sugar only cost its $7 smuggler price.">' + esc(draft) + '</textarea>' +
           '<div class="row"><span id="pm-ex-n" class="small muted" aria-live="polite">' + (ok ? 'Ready.' : 'At least ' + min + ' characters (' + draft.trim().length + ' so far).') + '</span>' +
           '<button type="button" class="btn stamp" data-act="ack"' + (ok && !cur.acked ? '' : ' aria-disabled="true"') + '>' + (cur.acked ? 'Case closed ✓' : 'Close the case ▶') + '</button></div></section></div>';
       });

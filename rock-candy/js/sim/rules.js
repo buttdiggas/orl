@@ -74,6 +74,10 @@ RC.sim.rules = (function () {
         VAN: { name: 'Van', fixed: 15000, value: 600000, capDag: 30000, crates: 30, perKm: 80, speed: 1.0, heatMul: 1.0, maxDriveMin: 600 }
       },
       driverPerH: 2500,
+      // M0 freight is proportional (teaching-first, ROCK_CANDY_DESIGN §10): every kg pays c_ij = rate × road km (cents/kg,
+      // rounded to whole cents per kg), exactly the cost in the Hitchcock tableau. Van runs still drive (heat, map), but
+      // the bill is Σ kg × c_ij. Counting vans (N = ⌈Q/K⌉, fixed charge per run) is the M1 lesson.
+      freight: { centsPerKgKm: 10 },
       local: { km: 5, kmh: 30, heat: 5, stopPm: 5 },
 
       // --- market (03 §4) -------------------------------------------------------------------

@@ -399,7 +399,10 @@ RC.app.controller = (function () {
           case 'select-node': S.sel = payload.node || payload.value || null; break;
           case 'map-layer': noRender = true; break;
           case 'workbench-done': case 'hand-solved': {
+            // a single-source tableau without a shortfall row is optimal after NWC (nothing to choose): it does not unlock
+            if (payload.nontrivial === false) { S.msg = { kind: '', text: 'That tableau had one source and no shortfall, so NWC was already optimal. Solve the practice tableau (two sources) to unlock the Professor.' }; break; }
             P.handDone.ship = true; P.unlocks.solveShip = true;
+            if (payload.practice) { S.msg = { kind: 'good', text: 'Practice tableau optimal by hand. The Professor will now solve transport for you on request.' }; break; }
             if (payload.ship && payload.ship.length) {
               var pp = payload.p;
               D.ship = D.ship.filter(function (r) { return pp && r.p !== pp; }).concat(sanitizeShip(payload.ship));
@@ -434,7 +437,7 @@ RC.app.controller = (function () {
             if (payload.src !== undefined) S.notebook.src = String(payload.src);
             saveScript();
             S.notebook.running = true; render();
-            return RC.app.compute.call('runGams', { desk: 'cook', view: viewOf(state, 'p0'), src: notebookSrc(), opts: { state: state, pid: 'p0' } }, { timeoutMs: 2500 })
+            return RC.app.compute.call('runGams', { desk: 'cook', view: viewOf(state, 'p0'), src: notebookSrc(), opts: { state: state, pid: 'p0', plan: repair(state, 'p0', S.draft).plan } }, { timeoutMs: 2500 })
               .then(function (r) { S.notebook.result = r; }, function (e) { S.notebook.result = { ok: false, errors: [{ code: 303, line: 0, msg: String(e.message || e) }], out: [] }; })
               .then(function () { S.notebook.running = false; S.notebook.applied = false; persist(); render(); return S.notebook.result; });
           }
@@ -652,16 +655,29 @@ RC.app.controller = (function () {
       return vm;
     }
 
+    // cents per kg on every relation the ship desk can show (kitchen and hub → towns): the sim's own freight price
     function costMap() {
       if (S.costCache) return S.costCache;
-      var out = {}, state = st(), ts = fn('models.transport.solve');
-      if (ts) {
-        try {
-          var r = ts(viewOf(state, 'p0'), repair(state, 'p0', S.draft).plan, {}), tabs = r.tableaux || (r.tableau ? { x: r.tableau } : {});
-          Object.keys(tabs).forEach(function (p) { var tb = tabs[p]; (tb.rows || []).forEach(function (rn, i) { (tb.cols || []).forEach(function (cn, j) { if (tb.cost[i] && tb.cost[i][j] !== undefined && rn !== 'short' && cn !== 'dummy') out[rn + '|' + cn] = tb.cost[i][j]; }); }); });
-        } catch (e) { warn('cost', 'transport.solve for costs threw: ' + e.message); }
-      }
+      var out = {}, C = get('models.common');
+      try {
+        var c = C.ctx(viewOf(st(), 'p0'), {});
+        [kitchenNode(), m0().hub].forEach(function (i) { territories().forEach(function (j) { out[i + '|' + j] = c.cpk(i, j); }); });
+      } catch (e) { warn('cost', 'freight cost map failed: ' + e.message); }
       S.costCache = out;
+      return out;
+    }
+    // the hand workbench's instance per product: exactly the Professor's transport instance (models/transport.instance)
+    function benchTableaux(plan) {
+      var out = {}, C = get('models.common'), inst = fn('models.transport.instance');
+      if (!C || !inst) return null;
+      try {
+        var c = C.ctx(viewOf(st(), 'p0'), {});
+        productIds().forEach(function (p) {
+          var I = inst(c, plan, p, {});
+          out[p] = { rows: I.rows.map(function (n) { return { id: n, name: node(n).name || n }; }), cols: I.cols.map(function (n) { return { id: n, name: node(n).name || n }; }),
+            sup: I.supply.slice(), dem: I.demand.slice(), c: I.cost.map(function (r) { return r.slice(); }), shortCost: I.shortCost.slice() };
+        });
+      } catch (e) { warn('bench', 'transport instance failed: ' + e.message); return null; }
       return out;
     }
     function mapVM(flows) {
@@ -692,20 +708,22 @@ RC.app.controller = (function () {
       var hubInv = (me.inv && me.inv[m0().hub]) || {}, hubStock = {}, anyHub = false;
       productIds().forEach(function (p) { hubStock[p] = hubInv[p] || 0; if (hubStock[p]) anyHub = true; });
       if (anyHub) supply.push({ node: m0().hub, name: node(m0().hub).name, kind: 'hub', stock: hubStock });
+      var lad = null; try { lad = viewOf(state, 'p0').ladder || null; } catch (e) { lad = null; }
       var terr = territories().map(function (t) {
-        var m = state.market && state.market[t], demand = {}, curve = {};
+        var m = state.market && state.market[t], demand = {}, curve = {}, pts = lad && lad[t] ? {} : null;
+        if (pts) productIds().forEach(function (p) { pts[p] = clone(lad[t][p] || []); });
         productIds().forEach(function (p) {
           demand[p] = salesDag(state, t, p, D.price[t] && D.price[t][p]);
           var ref = (m && m.refPrice && m.refPrice[p]) || product(p).P0;
           curve[p] = { q0: forecastDag(state, t, p) || 0, p0: ref, eps: product(p).eps || 1.5 };
         });
-        return { node: t, name: node(t).name, demand: demand, price: clone(D.price[t] || {}), refPrice: m && m.refPrice ? clone(m.refPrice) : {}, curve: curve, curvePts: null };
+        return { node: t, name: node(t).name, demand: demand, price: clone(D.price[t] || {}), refPrice: m && m.refPrice ? clone(m.refPrice) : {}, curve: curve, curvePts: pts };
       });
       var sr = S.solve.ship, solve = null;
       if (sr) { var sp = S.solveShipP || null; solve = { p: sp, status: sr.status, obj: sr.obj, ship: ((sr.fragment && sr.fragment.ship) || []).filter(function (r) { return !sp || r.p === sp; }) }; }
       var vm = {
         screen: 'ship', week: weekNo(), products: productIds().map(function (p) { return { id: p, name: product(p).name || p }; }),
-        supply: supply, territories: terr, cost: costMap(), ship: clone(D.ship), unlocks: { solveShip: !!P.unlocks.solveShip }, solve: solve,
+        supply: supply, territories: terr, cost: costMap(), tableaux: benchTableaux(repair(state, 'p0', D).plan), hub: { node: m0().hub, name: node(m0().hub).name }, ship: clone(D.ship), unlocks: { solveShip: !!P.unlocks.solveShip }, solve: solve,
         map: mapVM(D.ship), done: !!S.done.ship, msg: S.msg || unshippedMsg(supply, D.ship), warnings: S.draftWarnings.slice()
       };
       vm.fallback = {
@@ -752,8 +770,9 @@ RC.app.controller = (function () {
         screen: 'postmortem', week: post.week, report: me, names: names, cashBefore: cashBefore,
         fixedLines: det ? [{ label: kitchenSpec('FREEZER').name + ' upkeep', cents: det.fixed || 0 }].concat(det.interest ? [{ label: 'Loan interest', cents: det.interest }] : []) : null,
         buyLines: (plan.buy || []).map(function (b) { return { item: b.item, src: b.src, q: b.q, price: srcPrice(b.item, b.src) }; }),
-        shipLines: lanes ? lanes.map(function (l) { return { from: l.from, to: l.to, p: l.p, q: l.q, cpk: l.q ? Math.round(l.cost * 100 / l.q) : 0 }; }) : null,
+        shipLines: lanes ? lanes.map(function (l) { return { from: l.from, to: l.to, p: l.p, q: l.q, cpk: l.cpk !== undefined ? l.cpk : (l.q ? Math.round(l.cost * 100 / l.q) : 0), km: l.km, cost: l.cost }; }) : null,
         rival: rv ? { name: 'Tuco', profit: rv.profit } : null,
+        marginal: { SUG: { price: srcPrice('SUG', 'smugA'), name: 'Smuggler A' }, CS: { price: srcPrice('CS', 'grocery'), name: 'the grocery' } },
         markets: marketTotals(post.events),
         prompt: PROMPTS[((post.week || 1) - 1) % PROMPTS.length], explain: acked ? (explainSaved || '') : S.explainText, minChars: MIN_EXPLAIN, acked: !!acked
       };
@@ -761,7 +780,7 @@ RC.app.controller = (function () {
       vm.fallback = {
         title: 'Post-mortem — week ' + post.week,
         lines: ['Your profit ' + money(me.profit) + ' = revenue ' + money(me.revenue) + ' − costs ' + money(me.costs && me.costs.total),
-          h ? 'Optimum on the same revealed demand ' + money(h.profit) + ' → gap ' + money(h.gap) : 'Optimum: not available (models/hindsight).',
+          h ? 'Best plan found on the same market ' + money(h.profit) + ' → gap ' + money(h.gap) : 'Optimum: not available (models/hindsight).',
           rv ? 'Tuco: ' + money(rv.profit) : ''].concat(h && h.explain ? h.explain.map(function (e) { return e.layer + ': ' + money(e.loss) + ' — ' + e.text; }) : [])
           .concat(Object.keys(me.shadow || {}).sort().map(function (k) { return 'Shadow price ' + k + ': ' + money(me.shadow[k]); })),
         fields: acked ? [] : [{ label: vm.prompt, value: S.explainText, cmd: 'explain', payload: {}, key: 'text', type: 'text' }],
@@ -779,7 +798,7 @@ RC.app.controller = (function () {
       var r = S.notebook.result, out = r ? r.out : null;
       if (typeof out === 'string') out = out.split('\n');
       var bridge = get('gams.bridge'), prelude = null;
-      try { if (bridge && bridge.cookData && bridge.prelude) prelude = bridge.prelude('cook', bridge.cookData(viewOf(st(), 'p0'))); } catch (e) { prelude = null; }
+      try { if (bridge && bridge.cookData && bridge.prelude) prelude = bridge.prelude('cook', bridge.cookData(viewOf(st(), 'p0'), { plan: repair(st(), 'p0', S.draft).plan })); } catch (e) { prelude = null; }
       var errs = r && r.errors ? r.errors.map(function (e) { return typeof e === 'string' ? { code: 0, line: 0, msg: e } : e; }) : [];
       var vm = { screen: 'notebook', desk: 'cook', src: notebookSrc(), template: get('gams.templates.cook') || undefined, prelude: prelude, running: !!S.notebook.running,
         output: out || null, errors: errs, warnings: (r && r.warnings) || [], status: r && r.solve ? r.solve.status : (r && r.status), obj: r && r.solve ? r.solve.obj : (r && r.obj),
@@ -793,7 +812,9 @@ RC.app.controller = (function () {
     function modeldeskVM() {
       var state = st(), P = prog(), me = state.players.p0, inv = (me.inv && me.inv[kitchenNode()]) || {};
       var prices = {}, demand = {}, stock = {}, cost = {};
-      productIds().forEach(function (p) { prices[p] = plannedPrice(p); var d = 0; territories().forEach(function (t) { var pr = S.draft && S.draft.price[t] && S.draft.price[t][p]; d += salesDag(state, t, p, pr); }); stock[p] = inv[p] || 0; demand[p] = Math.max(0, d - stock[p]); });
+      var mixD = null; try { var Cm = get('models.common'), dm = fn('models.mix.demand'); if (Cm && dm) mixD = dm(Cm.ctx(viewOf(state, 'p0'), {}), repair(state, 'p0', S.draft).plan); } catch (e) { mixD = null; }
+      // D̂ = the cook model's demand cap (models/mix.demand: HC this week − stock; BR next week − stock left over)
+      productIds().forEach(function (p) { prices[p] = plannedPrice(p); var d = 0; territories().forEach(function (t) { var pr = S.draft && S.draft.price[t] && S.draft.price[t][p]; d += salesDag(state, t, p, pr); }); stock[p] = inv[p] || 0; demand[p] = mixD && mixD[p] ? Math.round(mixD[p].cap) : Math.max(0, d - stock[p]); });
       ingredientIds().concat(['SYR']).forEach(function (i) { stock[i] = inv[i] || 0; });
       ingredientIds().forEach(function (i) { srcList(i).forEach(function (s) { cost[i === 'SUG' ? 'SUG_' + s : i] = srcPrice(i, s); }); });
       var shipT = null, sv = shipVM();

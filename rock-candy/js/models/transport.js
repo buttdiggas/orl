@@ -1,9 +1,10 @@
 /* ROCK CANDY — models/transport.js : Hitchcock transport for the ship desk (03 §6.4).
    Per product p: sources = kitchen (stock + this week's cooked HC; BR only from ready stock) and the hub N11
    when it holds stock; sinks = territories with demand = planned sales (forecast at the player's price
-   minus corner stock already there), in whole kg. Cost c_ij = cents per kg-km × km (integer cents/kg).
-   Unbalanced instances get a dummy column 'carry' (stock kept) or a dummy row 'short' (demand not met), cost 0,
-   which is the balanced form of the MODI lesson. tableau = {supply, demand, cost, rows, cols} feeds the hand workbench. */
+   minus corner stock already there), in whole kg. Cost c_ij = the sim's freight per kg (sim/logistics.costPerKg =
+   round(10 ¢ × road km), integer cents/kg), so the tableau optimum is exactly what the books charge for that plan.
+   Unbalanced instances get a dummy column 'carry' (stock kept, cost 0) or a dummy row 'short' (demand not met, cost
+   P_j − min P: the price lost there relative to the cheapest town, 0 when prices are equal) — the balanced form of the MODI lesson. tableau = {supply, demand, cost, rows, cols} feeds the hand workbench. */
 var RC = (typeof RC !== 'undefined') ? RC : (typeof require !== 'undefined' ? require('../rc.js') : {});
 if (typeof require !== 'undefined' && !(RC.models && RC.models.common)) require('./common.js');
 RC.models.transport = (function () {
@@ -26,8 +27,12 @@ RC.models.transport = (function () {
       var d = opts.demand && opts.demand[j] && typeof opts.demand[j][p] === 'number' ? opts.demand[j][p] : c.forecast(j, p, c.priceOf(plan, j, p));
       return Math.max(0, Math.floor((d - c.invAt(j, p)) / 100));
     });
-    var cost = rows.map(function (i) { return cols.map(function (j) { return Math.round(c.rate * c.dist(i, j)); }); });
-    return { p: p, rows: rows, cols: cols, supply: supply, demand: demand, cost: cost };
+    var cost = rows.map(function (i) { return cols.map(function (j) { return c.cpk(i, j); }); });
+    // unserved demand is not free: a kg short in town j loses its price there. Only differences between towns change the
+    // plan (the total shortfall is fixed), so the dummy row costs P_j − min_k P_k (0 when your prices are equal).
+    var pr = cols.map(function (j) { return c.priceOf(plan, j, p); }), pmin = Math.min.apply(null, pr.length ? pr : [0]);
+    var shortCost = pr.map(function (x) { return Math.round(x - pmin); });
+    return { p: p, rows: rows, cols: cols, supply: supply, demand: demand, cost: cost, shortCost: shortCost };
   }
 
   function build(view, plan, opts) {
@@ -59,7 +64,7 @@ RC.models.transport = (function () {
     opts = opts || {};
     var built = build(view, plan, opts), c = built.meta.ctx, tabs = {}, ship = [], obj = 0, duals = {}, status = 'optimal';
     c.P.forEach(function (p) {
-      var I = built.meta.inst[p], h = M.hitchcock(I.supply, I.demand, I.cost, { rows: I.rows, cols: I.cols });
+      var I = built.meta.inst[p], h = M.hitchcock(I.supply, I.demand, I.cost, { rows: I.rows, cols: I.cols, shortCost: I.shortCost });
       tabs[p] = h.tableau;
       if (h.status !== 'optimal') { status = h.status; return; }
       obj += h.obj; duals[p] = { u: h.u, v: h.v };
@@ -77,7 +82,7 @@ RC.models.transport = (function () {
     M.P.forEach(function (p) {
       var t = result.tableaux[p], d = result.duals[p];
       if (!t || !d) return;
-      t.rows.forEach(function (r, i) { out.shadowPrices.push({ name: p + ':u_' + r, value: M.r2(d.u[i]), meaning: 'MODI potential of source ' + r + ' (u, with u of the first row = 0).' }); });
+      t.rows.forEach(function (r, i) { out.shadowPrices.push({ name: p + ':u_' + r, value: M.r2(d.u[i]), meaning: 'MODI potential u of source ' + r + ' (v of the first column = 0; f = u + v − c ≤ 0 on every cell at the optimum).' }); });
       t.cols.forEach(function (col, j) { out.shadowPrices.push({ name: p + ':v_' + col, value: M.r2(d.v[j]), meaning: 'MODI potential of ' + col + ': delivered cost per kg at the margin.' }); });
     });
     return out;
@@ -91,7 +96,7 @@ RC.models.transport = (function () {
       I[p].rows.forEach(function (i, a) { sup.push(lc(i) + '.' + lc(p) + ' ' + I[p].supply[a]); });
       I[p].cols.forEach(function (j, b) { dem.push(lc(j) + '.' + lc(p) + ' ' + I[p].demand[b]); });
     });
-    k.concat(h).forEach(function (i) { t.forEach(function (j) { cs.push(lc(i) + '.' + lc(j) + ' ' + Math.round(c.rate * c.dist(i, j))); }); });
+    k.concat(h).forEach(function (i) { t.forEach(function (j) { cs.push(lc(i) + '.' + lc(j) + ' ' + c.cpk(i, j)); }); });
     return 'Sets p products /' + c.P.map(lc).join(', ') + '/, k sources /' + k.concat(h).map(lc).join(', ') + '/, t territories /' + t.map(lc).join(', ') + '/; ' +
       'Parameters supply(k,p) kg /' + sup.join(', ') + '/, demand(t,p) kg /' + dem.join(', ') + '/, c(k,t) cents per kg /' + cs.join(', ') + '/;';
   }

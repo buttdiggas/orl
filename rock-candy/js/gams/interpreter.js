@@ -31,7 +31,7 @@ var GAMS = (function () {
     257: 'Solve statement not checked because of previous errors', 409: "Unrecognizable item - skip to find a new statement\n       looking for a ';' or a key word to get started again", 191: 'Closing quote missing',
     303: 'Run aborted: time or work limit exceeded (scripts may run at most 2 s; shrink sets or the model)',
     302: "Not supported in the kitchen computer's GAMS: loop/for/while/repeat/if, file/put and execute statements (solve each scenario as its own run)",
-    300: 'Nonlinear term: The kitchen computer can only solve linear models (LP/MIP)', 301: 'Objective variable must be a scalar, free variable (template: "The objective function value is ALWAYS declared as a free variable!")'
+    300: 'Nonlinear term: The kitchen computer can only solve linear models (LP/MIP)', 301: 'Objective variable must be a scalar, free variable (declare the objective as a plain Variable, not Positive)'
   };
 
   // run() never throws: any unexpected JS exception becomes an 'internal error' result
@@ -469,7 +469,7 @@ var GAMS = (function () {
         out.push({ c: 'err', s: '  ' + String(e.line).padStart(4) + '  ' + srcLine + '\n****  ' + ' '.repeat(Math.max(0, e.col - 1)) + '$' + e.code });
       });
       if (stmts.some(function (s) { return s.t === 'solve'; })) out.push({ c: 'err', s: '*** Error 257: ' + ERR[257] });
-      out.push({ c: 'err', s: '--- Compilation errors: ' + errors.length + '. The first message is usually the important one (W3).' });
+      out.push({ c: 'err', s: '--- Compilation errors: ' + errors.length + '. Fix the first message first: later ones often follow from it.' });
       return { ok: false, out: out, errors: errors, syms: syms, solve: null };
     }
 

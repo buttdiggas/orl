@@ -168,35 +168,77 @@ RC.sim.state = (function () {
     return {
       v: s.v, rules: s.rules, week: s.week, scenario: s.scenario, pid: pid,
       me: U.clone(me), rivals: rivals, market: market, history: mine,
-      cookData: cookData(s, pid)
+      cookData: cookData(s, pid), ladder: ladders(s, pid, false), ladderNext: ladders(s, pid, true)
     };
   }
 
-  // Forecast own demand in territory j for product p at the player's own last price (dag):
-  // potential D0·S·E (sim/demand) × own MNL share against the rivals' LAST public prices (q 0.70, R 0.9, b 0)
-  // and the NPC street dealer (03 §4.2–4.3). No elasticity term, no stock limits: a planning estimate only.
-  function forecastDem(s, pid, j, p, R) {
-    var pot;
-    if (RC.sim.demand && RC.sim.demand.potential) pot = RC.sim.demand.potential(s, j, p, s.week);
-    else pot = RC.content.county.node(j).base[p] * 100;
-    var N = RC.core.num, P0 = R.P0[p], prod = RC.content.catalogue.product(p), M = R.market;
-    var last = s.market[j].lastPrices || {};
-    function U(price, q, rep, brand) {
-      return -prod.beta * N.dlog(price / P0) + prod.gamma * (q - M.qRef) / 1000 + M.rho * (rep - 900) / 1000 + brand;
+  // Forecast own sales in territory j for product p at `price` (dag), week `wk` (default s.week): the market's own
+  // clearing rule (sim/market.detail: logit shares incl. the street dealer, market size on the share-weighted price,
+  // NPC cap and spill-over) with the rivals at their LAST public prices (q 0.70, R 0.9, b 0), the player's own
+  // quality / reliability / brand, and unlimited stock for everyone (a planning estimate, not a promise).
+  // Without sim/market: the same logit share × potential, no elasticity term (old estimate).
+  var BIG = 100000000;
+  function forecastAt(s, pid, j, p, price, R, wk) {
+    var week = (typeof wk === 'number') ? wk : s.week, me = s.players[pid], P0 = R.P0[p];
+    var last = (s.market && s.market[j] && s.market[j].lastPrices) || {};
+    price = Math.round(price || (last[pid] || {})[p] || P0);
+    if (RC.sim.market && RC.sim.market.detail && RC.sim.demand && RC.sim.demand.potentialRaw) {
+      var offers = [{ pid: pid, q: BIG, price: price, quality: me.quality[p], rep: me.rep[j], brand: me.brand[j] || 0 }];
+      Object.keys(s.players).sort().forEach(function (q) {
+        if (q !== pid) offers.push({ pid: q, q: BIG, price: (last[q] || {})[p] || P0, quality: R.kitchens.FREEZER.q, rep: 900, brand: 0 });
+      });
+      var d = RC.sim.market.detail(s, j, p, offers, week), own = 0;
+      d.rows.forEach(function (r) { if (r.pid === pid) own = r.sold; });
+      return own;
     }
-    var me = s.players[pid];
-    var own = N.dexp(U((last[pid] || {})[p] || P0, me.quality[p], me.rep[j], (me.brand[j] || 0) / 1000));
-    var tot = own + N.dexp(U(M.npc.priceFrac * P0, M.npc.q, M.npc.rep, M.npc.brand));
+    var pot;
+    if (RC.sim.demand && RC.sim.demand.potential) pot = RC.sim.demand.potential(s, j, p, week);
+    else pot = RC.content.county.node(j).base[p] * 100;
+    var N = RC.core.num, prod = RC.content.catalogue.product(p), M = R.market;
+    function U(pr, q, rep, brand) {
+      return -prod.beta * N.dlog(pr / P0) + prod.gamma * (q - M.qRef) / 1000 + M.rho * (rep - 900) / 1000 + brand;
+    }
+    var ownU = N.dexp(U(price, me.quality[p], me.rep[j], (me.brand[j] || 0) / 1000));
+    var tot = ownU + N.dexp(U(M.npc.priceFrac * P0, M.npc.q, M.npc.rep, M.npc.brand));
     Object.keys(s.players).sort().forEach(function (q) {
       if (q !== pid) tot += N.dexp(U((last[q] || {})[p] || P0, R.kitchens.FREEZER.q, 900, 0));
     });
-    return Math.round(pot * own / tot);
+    return Math.round(pot * ownU / tot);
+  }
+  function forecastDem(s, pid, j, p, R) { return forecastAt(s, pid, j, p, null, R); }
+
+  // Sales ladder (03 §4.7): own forecast sales at a grid of prices over the whole allowed range (0.3–3 × P0),
+  // {j:{p:[{price, q}]}} for this week (`next` = false) or next week (BR cooked now sells next week).
+  var LADDER = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.75, 2.0, 2.5, 3.0];
+  function ladders(s, pid, next) {
+    dep();
+    var R = RC.sim.rules.get(s.rules || 1), out = {}, wk = s.week + (next ? 1 : 0);
+    if (!s.players[pid]) return out;
+    R.territories.forEach(function (j) {
+      out[j] = {};
+      R.products.forEach(function (p) {
+        var P0 = R.P0[p];
+        out[j][p] = LADDER.map(function (f) { var pr = Math.round(f * P0); return { price: pr, q: forecastAt(s, pid, j, p, pr, R, wk) }; });
+      });
+    });
+    return out;
+  }
+
+  // The ONE demand-cap rule of the cook model (models/mix and the GAMS data both use it), dag:
+  //   products sold the week they are cooked (HC): cap = this week's forecast − finished stock on hand;
+  //   tank products (BR, sellable next week):    cap = next week's forecast − the part of today's stock that
+  //                                               will still be left after this week's sales.
+  function capDem(isTank, demNow, demNext, stock) {
+    if (isTank) return Math.max(0, demNext - Math.max(0, stock - demNow));
+    return Math.max(0, demNow - stock);
   }
 
   // cookData(s, pid): the cook-desk data block read by RC.gams.bridge (verbatim) and models/mix.
   // Top-level fields use the GAMS symbol names of RC.gams.templates.cookSymbols in GAMS units:
   //   a['r.p'] kg/batch, yield/byp/dem/stock/ration kg, stove/labour/capStove/capLabour hours,
-  //   tank/tanks count, opc $/batch (energy + wages + packaging), price/cost/rationPrice $/kg.
+  //   tank/tanks count, opc $/batch (energy + wages + packaging), price/cost/rationPrice $/kg, cap(r) kg buy limit.
+  //   dem(p) is the cook model's demand cap (capDem): HC net of stock on hand, BR = next week's forecast net of the
+  //   stock that will still be left after this week. models/mix.cookData builds the same block at the draft prices.
   // cookData.int repeats everything in CONTRACTS units (dag, cents, cents/kg) for integer code,
   // plus caps the GAMS block cannot express (CS grocery cap, smugA cap).
   function cookData(s, pid) {
@@ -206,7 +248,7 @@ RC.sim.state = (function () {
     var inv = me.inv[kit.node] || {};
     var busy = (me.tanks || []).filter(function (t) { return t.ready > s.week; }).length;
     var RAW = ['SUG', 'CS', 'FC', 'SYR'];
-    var I = { a: {}, yield: {}, byp: {}, stoveH: {}, labourH: {}, tank: {}, opc: {}, price: {}, dem: {}, demBy: {},
+    var I = { a: {}, yield: {}, byp: {}, stoveH: {}, labourH: {}, tank: {}, opc: {}, price: {}, dem: {}, demBy: {}, demGross: {}, demNext: {}, held: {},
               cost: {}, stock: {}, capStove: K.stoveH, capLabour: K.labourH, tanks: Math.max(0, K.tanks - busy),
               rationDag: R.buy.SUG.legal.capDag, rationPrice: R.buy.SUG.legal.price,
               capDag: { SUG: R.buy.SUG.smugA.capDag, CS: R.buy.CS.grocery.capDag, FC: R.buy.FC.grocery.capDag },
@@ -219,18 +261,23 @@ RC.sim.state = (function () {
       I.stoveH[p] = pr.stoveH; I.labourH[p] = pr.labourH;
       I.tank[p] = pr.tankDays > 0 ? 1 : 0;
       I.opc[p] = batchCost(R, pr);
-      var sumP = 0, sumD = 0; I.demBy[p] = {};
+      var sumP = 0, sumD = 0, sumN = 0; I.demBy[p] = {};
       R.territories.forEach(function (j) {
         var d = forecastDem(s, pid, j, p, R), pr_ = (s.market[j].lastPrices[pid] || {})[p] || R.P0[p];
         I.demBy[p][j] = d; sumD += d; sumP += pr_ * Math.max(1, d);
+        if (I.tank[p]) sumN += forecastAt(s, pid, j, p, null, R, s.week + 1);
       });
       var wsum = 0; R.territories.forEach(function (j) { wsum += Math.max(1, I.demBy[p][j]); });
-      I.dem[p] = sumD;
+      // finished stock already held (kitchen, hub, corners, tanks not yet released): sold before new batches
+      var held = 0; Object.keys(me.inv || {}).sort().forEach(function (n) { held += (me.inv[n] || {})[p] || 0; });
+      (me.tanks || []).forEach(function (t) { if (t.p === p && t.ready > s.week) held += t.qty || 0; });
+      I.demGross[p] = sumD; I.demNext[p] = I.tank[p] ? sumN : sumD; I.held[p] = held;
+      I.dem[p] = capDem(!!I.tank[p], sumD, I.demNext[p], held);   // the cap the cook model uses (see capDem)
       I.price[p] = Math.round(sumP / wsum);   // demand-weighted mean of own last prices, cents/kg
     });
     I.cost = { SUG: R.buy.SUG.smugA.price, CS: R.buy.CS.grocery.price, FC: R.buy.FC.grocery.price, SYR: 0 };
     RAW.forEach(function (r) { I.stock[r] = inv[r] || 0; });
-    var g = { a: {}, yield: {}, byp: {}, stove: {}, labour: {}, tank: {}, opc: {}, price: {}, dem: {}, cost: {}, stock: {},
+    var g = { a: {}, yield: {}, byp: {}, stove: {}, labour: {}, tank: {}, opc: {}, price: {}, dem: {}, cost: {}, cap: {}, stock: {},
               capStove: I.capStove, capLabour: I.capLabour, tanks: I.tanks, ration: I.rationDag / 100, rationPrice: I.rationPrice / 100,
               int: I };
     Object.keys(I.a).sort().forEach(function (k) { g.a[k] = I.a[k] / 100; });
@@ -239,7 +286,15 @@ RC.sim.state = (function () {
       g.tank[p] = I.tank[p]; g.opc[p] = I.opc[p] / 100; g.price[p] = I.price[p] / 100; g.dem[p] = I.dem[p] / 100;
     });
     RAW.forEach(function (r) { g.cost[r] = I.cost[r] / 100; g.stock[r] = I.stock[r] / 100; });
+    g.cap = gamsCaps(I.capDag);
     return g;
+  }
+
+  // purchase caps beyond the ration, kg (GAMS cap(r)): Smuggler A, grocery corn syrup; flavour kit unlimited (10 t stands
+  // in for "no cap"); SYR cannot be bought.
+  function gamsCaps(capDag) {
+    function kg(v) { return (typeof v === 'number' && isFinite(v)) ? v / 100 : 10000; }
+    return { SUG: kg(capDag.SUG), CS: kg(capDag.CS), FC: kg(capDag.FC), SYR: 0 };
   }
 
   // cents per batch for energy + packaging + wages (ingredients are paid when bought)
@@ -248,6 +303,7 @@ RC.sim.state = (function () {
            Math.round(R.wagePerLabourH * pr.labourH);
   }
 
-  return { create: create, hash: hash, check: check, view: view, cookData: cookData, batchCost: batchCost };
+  return { create: create, hash: hash, check: check, view: view, cookData: cookData, batchCost: batchCost,
+           ladders: ladders, forecastAt: forecastAt, capDem: capDem, gamsCaps: gamsCaps };
 })();
 if (typeof module !== 'undefined') module.exports = RC.sim.state;

@@ -35,7 +35,7 @@ RC.content.cast = (function () {
       line: 'Is it legal? Define legal. Actually, don\'t. I bill by the definition.' }
   };
   var origins = ['chemist', 'trucker', 'agent', 'bookkeeper'];
-  var nodeFallback = { N1: 'Dulce Springs', N3: 'Alcott', N4: 'Las Brasas', N5: 'the wash', N11: 'Saguaro Junction', N12: 'Sun Haven' };
+  var nodeFallback = { N1: 'Dulce Springs', N3: 'Alcott', N4: 'Las Brasas', N5: 'the wash', N11: 'Saguaro Junction', N12: 'Santa Rosalia' };
 
   function L(who, mood, bg, text) { return { who: who, mood: mood, bg: bg, text: text }; }
 
@@ -74,8 +74,8 @@ RC.content.cast = (function () {
     1: { title: 'Cold Start', lines: [
       L('noa', 'neutral', 'radio', 'KMDX 1340, coming to you from the bottom of the night, where the stars are free and nothing else is. Pull up a chair.'),
       L('noa', 'smile', 'radio', 'Week one. Wind out of the south, smells like burnt sugar. Somebody in {N5} is learning what hard crack means. Happens to the best of us.'),
-      L('noa', 'neutral', 'radio', 'The public forecast: {N1} pays best, and the SEA lives there. {N4} buys hard candy by the sack. {N3} likes it blue. {N12} goes to bed early.'),
-      L('noa', 'cold', 'radio', 'Those forecast ladders assume nobody else moves their price. This week that\'s almost true. Enjoy it while it lasts.'),
+      L('noa', 'neutral', 'radio', 'The public forecast: {N1} buys the most, and the SEA lives there. {N4} buys hard candy by the sack. {N3} likes it blue. {N12} goes to bed early.'),
+      L('noa', 'cold', 'radio', 'Those forecast curves on the ship desk assume nobody else moves their price. This week that\'s almost true. Enjoy it while it lasts.'),
       L('noa', 'neutral', 'radio', 'Agent Hank Schrader tells this station his office is "still unpacking." He said it while filing gas receipts by date.')
     ] },
     2: { title: 'What Is Sugar Worth?', lines: [
@@ -90,7 +90,7 @@ RC.content.cast = (function () {
       L('noa', 'cold', 'radio', 'Agent Hank Schrader, on the record: "Heat isn\'t a raid. Heat is my notebook. Sell loud in {N1} and your page gets long."')
     ] },
     3: { title: 'Patience in a Jar', lines: [
-      L('noa', 'neutral', 'radio', 'Week three. The first blue rock candy out of the jars is on the street, and folks in {N3} are talking in whispers.'),
+      L('noa', 'neutral', 'radio', 'Week three. Blue rock candy has been on the street for a week now, and folks in {N3} are talking in whispers.'),
       L('noa', 'smile', 'radio', 'Remember: what goes in the jar this week sells next week. A tank is seven days of patience you pay for up front. Patience I can recommend.'),
       L('noa', 'neutral', 'radio', 'The forecast is a promise only if your rivals keep still. Tuco never keeps still. Check the gap in your post-mortem, not your gut.'),
       L('noa', 'worried', 'radio', '"I\'ve started sorting receipts by town," says Agent Hank Schrader. "The busy towns go to the top of the page." Drive easy, night owls.'),

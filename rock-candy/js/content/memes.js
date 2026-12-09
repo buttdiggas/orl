@@ -73,7 +73,7 @@ RC.content.memes = (function () {
     tank: { delta: 1, unit: 'crystal tank', one: 'tank', pitch: 'one more crystal tank. Used. Lightly. By a guy. Don\'t ask which guy.' },
     FC: { delta: 5, unit: 'kg of flavour kit', one: 'kg of flavour kit', pitch: 'five more kilos of flavour kit. Grape. Everything is grape now.' }
   };
-  var FEE_FACTOR = [0.6, 1.4, 0.8, 1.25, 0.7, 1.5];   // fee = factor × π × Δ, deterministic by week; never equal to the worth
+  var FEE_FACTOR = [0.45, 1.4, 0.5, 1.25, 0.4, 1.5];   // fee = factor × π × Δ, deterministic by week; kept far from the worth: π × Δ overstates a big Δ (the dual holds only within its range)
   /** shadow: {key: cents per unit} from the report. → offer or null. Deterministic: the binding row with the largest π·Δ;
       if nothing binds, Saul sells relief on a slack row (the lesson: π = 0, so any fee is too much). */
   function saulOffer(shadow, week) {

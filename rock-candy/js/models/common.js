@@ -32,7 +32,7 @@ RC.models.common = (function () {
     hub: 'N11',
     territories: ['N1', 'N3', 'N4', 'N12'],
     base: { N1: { HC: 80, BR: 30 }, N3: { HC: 40, BR: 24 }, N4: { HC: 70, BR: 16 }, N12: { HC: 60, BR: 10 } }, // kg/wk
-    centsPerKgKm: 2,       // [TUNE] flattened road cost for the Hitchcock tableau
+    centsPerKgKm: 10,      // M0 proportional freight (rules.freight.centsPerKgKm), fallback only
     carryShare: 0.6,       // [TUNE] value of a kg of BR put in a tank (sold next week), as a share of P0 (hindsight yardstick)
     shareGuess: 0.5,       // own share of a cell's potential when no forecast/ladder is published
     arcs: [['N1','N2',30],['N1','N11',22],['N1','N12',25],['N1','N6',27],['N1','N10',38],['N2','N3',36],['N2','N10',31],
@@ -175,9 +175,14 @@ RC.models.common = (function () {
       if (!fd) fd = floydDist(county.arcs && county.arcs.length ? county.arcs : DEFAULTS.arcs);
       return fd[a + '|' + b];
     };
-    // flattened road cost for LPs/tableaux: an out-and-back van run (2·km·perKm + driver at ~50 km/h) shared by a half-full van [TUNE]
-    var van = (R.vehicles && (R.vehicles.VAN || R.vehicles.van)) || null;
-    c.rate = num(R.centsPerKgKm, van ? M2((2 * num(van.perKm, 80) + 2 * num(R.driverPerH, 2500) / 50) / (0.5 * num(van.capDag, 30000) / 100)) : DEFAULTS.centsPerKgKm);
+    // freight per kg (cents/kg) on i→j: the sim's own price (sim/logistics.costPerKg = round(rate × road km)), so the
+    // tableau, the Professor, the hindsight and the books use one number. rate = rules.freight.centsPerKgKm (10 ¢/kg-km).
+    c.rate = num(R.freight && R.freight.centsPerKgKm, num(R.centsPerKgKm, DEFAULTS.centsPerKgKm));
+    c.cpk = function (i, j) {
+      var L = RC.sim && RC.sim.logistics;
+      if (L && L.costPerKg && !c._distOverride) { try { var v = L.costPerKg(i, j); if (typeof v === 'number') return v; } catch (e) { /* fall through */ } }
+      return Math.round(c.rate * c.dist(i, j));
+    };
     // carry value (cents/kg) of finished stock left at week end (hindsight yardstick):
     // tank products (BR, sold next week) at carryShare·P0; others at their full variable cost (neutral: overcooking gains nothing)
     c.carry = {};
@@ -196,17 +201,20 @@ RC.models.common = (function () {
       var v = plan && plan.price && plan.price[node] && plan.price[node][p];
       return num(v, c.refPrice(node, p));
     };
-    c.forecast = function (node, p, price) { return forecast(c, node, p, price); };
+    c.forecast = function (node, p, price) { return forecast(c, node, p, price, false); };
+    c.forecastNext = function (node, p, price) { return forecast(c, node, p, price, true); };
     // overrides (tests, what-ifs)
     var o = opts.ctx;
     if (o) {
-      ['week', 'tanksFree', 'rate', 'terr', 'hub', 'carry', 'tankPending'].forEach(function (k) { if (o[k] !== undefined) c[k] = o[k]; });
+      if (o.rate !== undefined) { c.rate = o.rate; c._distOverride = true; }
+      ['week', 'tanksFree', 'terr', 'hub', 'carry', 'tankPending'].forEach(function (k) { if (o[k] !== undefined) c[k] = o[k]; });
       if (o.kitchen) Object.keys(o.kitchen).sort().forEach(function (k) { c.kitchen[k] = o.kitchen[k]; });
       if (o.prod) P_IDS.forEach(function (p) { if (o.prod[p]) Object.keys(o.prod[p]).sort().forEach(function (k) { c.prod[p][k] = o.prod[p][k]; }); });
       if (o.src) ING.forEach(function (r) { if (o.src[r]) c.src[r] = o.src[r]; });
       if (o.inv) { var oi = o.inv; c.invAt = function (node, item) { return num(oi[node] && oi[node][item], 0); }; }
-      if (o.dist) { var od = o.dist; c.dist = function (a, b) { return a === b ? 0 : num(od[a + '|' + b], num(od[b + '|' + a], 0)); }; }
-      if (o.demand) { var dm = o.demand; c.forecast = function (node, p) { return num(dm[node] && dm[node][p], 0); }; }
+      if (o.dist) { var od = o.dist; c._distOverride = true; c.dist = function (a, b) { return a === b ? 0 : num(od[a + '|' + b], num(od[b + '|' + a], 0)); }; }
+      if (o.demand) { var dm = o.demand; c.forecast = function (node, p) { return num(dm[node] && dm[node][p], 0); }; c.forecastNext = c.forecast; }
+      if (o.demandNext) { var dn = o.demandNext; c.forecastNext = function (node, p) { return num(dn[node] && dn[node][p], 0); }; }
     }
     if (c.tanksFree > c.kitchen.tanks) c.tanksFree = c.kitchen.tanks;
     return c;
@@ -214,10 +222,19 @@ RC.models.common = (function () {
 
   // forecast in dag that the player sells in (node,p) at `price` (cents/kg). Sources, best first:
   // view.forecast / view.ladder [node][p] = number | [{price,q}] ; sim.demand.potential × elasticity × share; content base.
-  function forecast(c, node, p, price) {
-    var v = c.view || {}, src = (v.forecast && v.forecast[node]) || (v.ladder && v.ladder[node]) || null, f = src && src[p];
+  // next = true: next week's sales (BR cooked now is sold next week): view.ladderNext, else the sim ladder for week + 1.
+  function forecast(c, node, p, price, next) {
+    var v = c.view || {}, lk = next ? 'ladderNext' : 'ladder';
+    var src = (!next && v.forecast && v.forecast[node]) || (v[lk] && v[lk][node]) || null, f = src && src[p];
     if (typeof f === 'number') return Math.max(0, f);
     if (f && f.length) return ladderAt(f, price);
+    // a full State: the sim's own sales ladder (sim/state.ladders = market.detail at a price grid, rivals at last prices)
+    if (v.players && RC.sim && RC.sim.state && RC.sim.state.ladders) {
+      var ck = next ? '_ladN' : '_lad';
+      if (c[ck] === undefined) { try { c[ck] = RC.sim.state.ladders(v, c.pid, !!next); } catch (e) { c[ck] = null; } }
+      var g = c[ck] && c[ck][node] && c[ck][node][p];
+      if (g && g.length) return ladderAt(g, price);
+    }
     var pr = c.prod[p], base = null;
     // sim/state cookData: own MNL share × potential at the player's LAST price; moved to `price` by the elasticity
     if (c._cd === undefined) {
@@ -260,6 +277,7 @@ RC.models.common = (function () {
 
   // ---------- Hitchcock (balanced with a dummy) ----------
   // supply[m], demand[n], cost[m][n] -> {status, x, obj, u, v, tableau}
+  // names.shortCost[j] (optional): cost per kg of unserved demand in column j for the dummy row (default 0).
   function hitchcock(supply, demand, cost, names) {
     names = names || {};
     var S = supply.reduce(function (a, b) { return a + b; }, 0), D = demand.reduce(function (a, b) { return a + b; }, 0);
@@ -268,7 +286,7 @@ RC.models.common = (function () {
     var cols = (names.cols || dem.map(function (_, j) { return 'D' + (j + 1); })).slice();
     var dummy = null;
     if (S > D) { dem.push(S - D); C.forEach(function (r) { r.push(0); }); cols.push('carry'); dummy = 'col'; }
-    else if (D > S) { sup.push(D - S); C.push(dem.map(function () { return 0; })); rows.push('short'); dummy = 'row'; }
+    else if (D > S) { sup.push(D - S); C.push(dem.map(function (_, j) { return (names.shortCost && names.shortCost[j]) || 0; })); rows.push('short'); dummy = 'row'; }
     var m = sup.length, n = dem.length, B = lp('min');
     for (var i = 0; i < m; i++) for (var j = 0; j < n; j++) B.v('x' + i + '_' + j, C[i][j]);
     for (i = 0; i < m; i++) { var cs = []; for (j = 0; j < n; j++) cs.push(['x' + i + '_' + j, 1]); B.row('s' + i, cs, '=', sup[i]); }
@@ -279,9 +297,10 @@ RC.models.common = (function () {
     if (res.status !== 'optimal') return { status: res.status, tableau: tableau };
     var X = [];
     for (i = 0; i < m; i++) { X.push([]); for (j = 0; j < n; j++) X[i].push(res.x[B.idx['x' + i + '_' + j]]); }
-    // MODI potentials from the duals, normalised so u_1 = 0 (textbook convention)
-    var u = res.duals.slice(0, m), v = res.duals.slice(m, m + n), u0 = u[0];
-    u = u.map(function (a) { return a - u0; }); v = v.map(function (a) { return a + u0; });
+    // MODI potentials from the duals, normalised so v_1 = 0 (the textbook convention, as on the workbench);
+    // at the optimum f_ij = u_i + v_j − c_ij ≤ 0 on every cell and = 0 on basic cells
+    var u = res.duals.slice(0, m), v = res.duals.slice(m, m + n), v0 = v[0];
+    u = u.map(function (a) { return a + v0; }); v = v.map(function (a) { return a - v0; });
     return { status: 'optimal', x: X, obj: res.obj, u: u, v: v, tableau: tableau };
   }
 

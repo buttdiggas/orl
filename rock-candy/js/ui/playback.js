@@ -199,12 +199,13 @@ RC.ui.playback = (function () {
       mv.flows = []; lanes.forEach(function (l) { l.parts.forEach(function (p) { mv.flows.push({ from: p.from, to: p.to, p: p.p, q: p.q }); }); });
       try { mapHtml = RC.ui.map.svg(mv, { id: 'rcpbmap', static: true }); var m = /viewBox="([^"]+)"/.exec(mapHtml); vb = m ? m[1] : null; } catch (e) { mapHtml = ''; }
     }
-    var table = lanes.length ? '<table><thead><tr><th>Run</th><th class="n">Load</th><th class="n">Runs</th><th class="n">km driven</th><th class="n">Cost</th></tr></thead><tbody>' +
+    var table = lanes.length ? '<table><thead><tr><th>Relation</th><th class="n">Load</th><th class="n">¢ per kg</th><th class="n">Van runs</th><th class="n">Freight</th></tr></thead><tbody>' +
       lanes.map(function (l) {
+        var cpk = l.cpk !== undefined ? l.cpk : (l.q ? Math.round(l.cost * 100 / l.q) : 0);
         return '<tr><td>' + esc(nodeName(l.from)) + ' → ' + esc(nodeName(l.to)) + '<br><span class="unit">' + l.parts.map(function (p) { return esc(p.p) + ' ' + kg(p.q); }).join(', ') + '</span></td>' +
-          '<td class="n">' + kg(l.q) + '</td><td class="n">' + (l.runs || 0) + '</td><td class="n">' + grp(2 * (l.km || 0) * (l.runs || 0)) + ' km<br><span class="unit">' + l.km + ' km each way</span></td><td class="n">' + usd(l.cost) + '</td></tr>';
-      }).join('') + '</tbody><tfoot><tr><td colspan="2">Total</td><td class="n">' + runs + '</td><td class="n">' + grp(driven) + ' km</td><td class="n">' + usd(cost) + '</td></tr></tfoot></table>' +
-      '<p class="qline unit">One van run carries up to ' + (cap ? kg(cap) : 'one van load') + '; km driven = 2 (there and back) × km each way × runs. Cost = fuel per km + driver time.</p>'
+          '<td class="n">' + kg(l.q) + '</td><td class="n">' + cpk + '¢<br><span class="unit">' + l.km + ' km × 10¢</span></td><td class="n">' + (l.runs || 0) + '<br><span class="unit">' + grp(2 * (l.km || 0) * (l.runs || 0)) + ' km driven</span></td><td class="n">' + usd(l.cost) + '</td></tr>';
+      }).join('') + '</tbody><tfoot><tr><td colspan="3">Total</td><td class="n">' + runs + '</td><td class="n">' + usd(cost) + '</td></tr></tfoot></table>' +
+      '<p class="qline unit">Freight = kg × cost per kg, and cost per kg = 10¢ × road km: the same number as in your tableau cell. One van run carries up to ' + (cap ? kg(cap) : 'one van load') + '; the runs only matter for heat on the roads.</p>'
       : '<p class="empty">No van left the wash this week: nothing was shipped, so nothing could be sold in town except stock already there.</p>';
     var html = lanes.length ? '<div class="row2"><div><div class="map" data-map>' + mapHtml + (vb ? '<svg class="ov" viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true" data-ov></svg>' : '') + '</div>' +
         '<div class="anim"><span>Van km driven: <span class="odo" data-odo aria-hidden="true">0 km</span></span><span class="sr" aria-live="polite" data-odo-sr>' + grp(driven) + ' km driven in total</span>' +
@@ -270,7 +271,7 @@ RC.ui.playback = (function () {
     var t = '<table><tbody>' + line('Revenue', me.revenue || 0, 1, 'kg sold × price, all towns') +
       line('Ingredients bought', d.purchases !== undefined ? d.purchases : (c.ingredients || 0), -1) +
       (d.production !== undefined ? line('Cooking (energy, packaging, wages)', d.production, -1) : '') +
-      line('Van runs', c.transport || 0, -1) + line('Fixed upkeep' + (d.interest ? ' and loan interest' : ''), c.fixed || 0, -1, 'paid every week, cook or not') +
+      line('Freight', c.transport || 0, -1, 'kg × 10¢ per km on each relation') + line('Fixed upkeep' + (d.interest ? ' and loan interest' : ''), c.fixed || 0, -1, 'paid every week, cook or not') +
       '</tbody><tfoot><tr><td>Profit this week</td><td class="n ' + ((me.profit || 0) < 0 ? 'neg' : 'pos') + '">' + usd(me.profit || 0) + '</td></tr></tfoot></table>';
     var say = '', cast = RC.content && RC.content.cast;
     if (cast && cast.reaction && me.hindsight && me.hindsight.gapPct !== undefined) {

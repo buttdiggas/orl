@@ -99,6 +99,12 @@ RC.ui.modeldesk = (function () {
     return !!(v.done && v.done[id]);
   }
   function lessons() { return (RC.content && RC.content.lessons) || null; }
+  // Σb > Σa in this week's tableau (vm.ship, kg) → the ship desk asks for a dummy ROW, else a dummy column
+  function shortWeek(vm) {
+    var t = vm && vm.ship; if (!t || !t.supply || !t.demand) return false;
+    var a = 0, b = 0; t.supply.forEach(function (r) { a += r.q || 0; }); t.demand.forEach(function (r) { b += r.q || 0; });
+    return b > a;
+  }
 
   // Lines of the model sheet for one desk given the per-slot completion state.
   function sheetRows(D, done) {
@@ -119,13 +125,14 @@ RC.ui.modeldesk = (function () {
     vm = vm || {};
     cmd = cmd || function () {};
     var L = lessons();
+    function deskOf(id) { return id === 'ship' && L && L.shipDesk ? L.shipDesk(shortWeek(S.vm)) : L.desks[id]; }
     var S = { desk: vm.desk === 'ship' ? 'ship' : 'cook', vm: vm, sess: {} };
 
     function sess(id) {
       if (!S.sess[id]) {
         var signed = isDone(S.vm, id);
         var st = { done: {}, chosen: {}, wrong: {}, fb: {}, mistakes: [], signed: signed, fresh: null };
-        if (signed && L) L.desks[id].slots.forEach(function (s) { st.done[s.id] = true; });
+        if (signed && L) deskOf(id).slots.forEach(function (s) { st.done[s.id] = true; });
         S.sess[id] = st;
       }
       return S.sess[id];
@@ -133,7 +140,7 @@ RC.ui.modeldesk = (function () {
 
     function render() {
       if (!L) { root.innerHTML = '<div class="md-root"><h2>Model Desk</h2><p>Lesson data (js/content/lessons.js) is not loaded.</p></div>'; return; }
-      var D = L.desks[S.desk], st = sess(S.desk);
+      var D = deskOf(S.desk), st = sess(S.desk);
       var nDone = D.slots.filter(function (s) { return st.done[s.id]; }).length, all = nDone === D.slots.length;
       var cur = null;
       for (var i = 0; i < D.slots.length; i++) if (!st.done[D.slots[i].id]) { cur = D.slots[i].id; break; }
@@ -238,19 +245,21 @@ RC.ui.modeldesk = (function () {
         cost = [['47', '63', '27', '52']];
         unit = 'road km from the kitchen at Copper Flats (cost per kg grows with km)';
       }
+      var dRow = dummy && shortWeek(S.vm); if (dRow) dummy = false;
       var h = '<table class="md-tbl" aria-label="Transport tableau"><tr><th></th>' + dem.map(function (d) { return '<th>' + esc(d.id) + '</th>'; }).join('') +
         (dummy ? '<th class="md-dum">dummy</th>' : '') + '<th>a<sub>i</sub></th></tr>';
       sup.forEach(function (s, i) {
         h += '<tr><th>' + esc(s.id) + '</th>' + (cost[i] || []).map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') +
           (dummy ? '<td class="md-dum">0</td>' : '') + '<td>' + (/</.test(s.q) ? s.q : esc(s.q)) + '</td></tr>';
       });
+      if (dRow) h += '<tr><th class="md-dum">dummy</th>' + dem.map(function () { return '<td class="md-dum">0</td>'; }).join('') + '<td class="md-dum">Σb−Σa</td></tr>';
       h += '<tr><th>b<sub>j</sub></th>' + dem.map(function (d) { return '<td>' + (/</.test(d.q) ? d.q : esc(d.q)) + '</td>'; }).join('') +
         (dummy ? '<td class="md-dum">Σa−Σb</td>' : '') + '<td></td></tr></table>';
       return h + '<div class="md-legend">' + unit + '</div>';
     }
 
     function feedback(slotId, cls, html) { sess(S.desk).fb[slotId] = { cls: cls, html: html }; }
-    function slotOf(id) { return L.desks[S.desk].slots.filter(function (s) { return s.id === id; })[0]; }
+    function slotOf(id) { return deskOf(S.desk).slots.filter(function (s) { return s.id === id; })[0]; }
     function note(st, s, c) {
       if (st.mistakes.some(function (m) { return m.card === c.id; })) return;
       st.mistakes.push({ slot: s.id, card: c.id, tag: c.tag || null });
@@ -293,7 +302,7 @@ RC.ui.modeldesk = (function () {
     function focusNext(slotId) {
       var st = sess(S.desk);
       if (!st.done[slotId]) { focus('#md-slot-' + slotId + ' button:not([disabled])'); return; }
-      var nx = L.desks[S.desk].slots.filter(function (s) { return !st.done[s.id]; })[0];
+      var nx = deskOf(S.desk).slots.filter(function (s) { return !st.done[s.id]; })[0];
       if (nx) focus('#md-slot-' + nx.id + ' button'); else focus('[data-act]');
     }
 
@@ -311,7 +320,7 @@ RC.ui.modeldesk = (function () {
         st.signed = true;
         render();
         var model = {};
-        L.desks[S.desk].slots.forEach(function (s) { model[s.id] = s.cards.filter(function (c) { return c.ok; }).map(function (c) { return c.id; }); });
+        deskOf(S.desk).slots.forEach(function (s) { model[s.id] = s.cards.filter(function (c) { return c.ok; }).map(function (c) { return c.id; }); });
         cmd('model-done', { desk: S.desk, ok: true, mistakes: st.mistakes.slice(), model: model });
       };
       var ag = root.querySelector('[data-act="again"]');

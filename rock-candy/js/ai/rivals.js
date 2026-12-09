@@ -105,7 +105,10 @@ RC.ai.rivals = (function () {
     }
     var vanDag = DEF.van.kg * 100;
     if (L && L.params) { try { vanDag = L.params().vanCapDag || vanDag; } catch (e) { /* keep */ } }
-    function shipPerKg(a, b) { return tripCost(a, b) / kgOf(vanDag); }
+    function shipPerKg(a, b) {   // cents per kg: the sim's proportional M0 freight when available
+      if (L && L.costPerKg) { try { var cp = L.costPerKg(a, b); if (typeof cp === 'number') return cp; } catch (e) { /* fall through */ } }
+      return tripCost(a, b) / kgOf(vanDag);
+    }
     var inv = me.inv || {}, kinv = inv[kit.node] || {};
     var stock = {}; ['HC', 'BR', 'SUG', 'CS', 'FC', 'SYR'].forEach(function (it) { stock[it] = Math.max(0, kinv[it] | 0); });
     var tankBusy = 0;

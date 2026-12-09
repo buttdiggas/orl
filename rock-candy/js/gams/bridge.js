@@ -24,10 +24,15 @@ RC.gams.bridge = (function () {
   function get(o, path) { for (var i = 0; i < path.length; i++) { if (o === undefined || o === null) return undefined; o = o[path[i]]; } return o; }
 
   // ---------- cook data from a PlayerView (all in kg / h / $) ----------
-  // view.cookData (same shape as the return value) overrides everything; otherwise best effort from
-  // view + RC.content.catalogue + RC.sim.rules. See CHANGES.md for the view fields read here.
-  function cookData(view) {
-    view = view || {};
+  // The data come from RC.models.mix.cookData(view, plan): the SAME block the Professor's LP is built from (draft prices,
+  // the shared demand-cap rule, purchase caps), so a correct GAMS model and the Professor agree. Without the models:
+  // view.cookData (sim/state, same rule at last week's prices); otherwise best effort from view + catalogue + rules.
+  function cookData(view, opts) {
+    view = view || {}; opts = opts || {};
+    if (RC.models && RC.models.mix && RC.models.mix.cookData && (view.me || view.players)) {
+      var md = safe(function () { return RC.models.mix.cookData(view, opts.plan || null, opts.pid ? { pid: opts.pid } : undefined); });
+      if (md) { var o = {}; Object.keys(md).forEach(function (k) { if (k !== 'int') o[k] = md[k]; }); return normCook(o); }
+    }
     if (view.cookData) return normCook(view.cookData);
     var cat = view.catalogue || (RC.content && RC.content.catalogue) || {};
     var rules = view.rules || (RC.sim && RC.sim.rules && RC.sim.rules.get ? safe(function () { return RC.sim.rules.get(1); }) : null) || {};
@@ -61,6 +66,7 @@ RC.gams.bridge = (function () {
       d.stock[r] = (inv[r] || 0) / 100;
     });
     var kcap = { stove: pick(kr.stoveH, 30), labour: pick(kr.labourH, 40), tanks: pick(kr.tanks, 2) };
+    d.cap = { SUG: 800, CS: 60, FC: 10000, SYR: 0 };   // 03 §1.2 fallback (Smuggler A, grocery CS)
     d.capStove = kcap.stove; d.capLabour = kcap.labour; d.tanks = Math.max(0, kcap.tanks - busy);
     d.ration = pick(get(rules, ['ration', 'kg']), get(rules, ['rationKg']), 40);
     d.rationPrice = pick(get(rules, ['ration', 'price']), get(rules, ['rationPrice']), 300) / 100;
@@ -68,7 +74,7 @@ RC.gams.bridge = (function () {
   }
   function safe(f) { try { return f(); } catch (e) { return null; } }
   function normCook(d) {
-    var o = {}; Object.keys(d).forEach(function (k) { o[k] = d[k]; });
+    var o = {}; Object.keys(d).forEach(function (k) { if (k !== 'int') o[k] = d[k]; });
     TPL().cookSymbols.params.forEach(function (ps) { o[ps.name] = o[ps.name] || {}; });
     TPL().cookSymbols.scalars.forEach(function (ss) { o[ss.name] = +o[ss.name] || 0; });
     return o;
@@ -113,7 +119,7 @@ RC.gams.bridge = (function () {
     if (deskId !== 'cook') return fail(null, [E(0, 'Desk "' + deskId + '" has no script support yet (M0: cook only).')]);
     var src = userSrc === undefined || userSrc === null ? '' : String(userSrc);
     if (src.length > MAX_BYTES || src.split('\n').length > MAX_LINES) return fail(null, [E(0, 'Script too long (max 20 KB and 400 lines).')]);
-    var data = cookData(view), pre = prelude('cook', data), inj = inject(src, pre);
+    var data = cookData(view, opts), pre = prelude('cook', data), inj = inject(src, pre);
     var res = GAMS().run(inj.src, { nodeLimit: opts.nodeLimit || 1000, timeLimitMs: opts.timeLimitMs || 2000 });
     var base = { prelude: pre, includeLine: inj.offset ? 0 : inj.line };
     // map error lines back when the prelude was prepended (offset 1). Line 0 = inside the injected data.
