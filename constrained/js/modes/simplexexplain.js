@@ -269,7 +269,7 @@ G.modes.simplexExplain = function (root, cfg, api) {
   function fmt(v) { return v.toString(); }
   function tableau(sp) {
     if (!sp) return '<h3 style="margin:0 0 6px">Tableau</h3><p class="smx-small">The tableau appears in step 3. First we need <b>equations</b>, not inequalities' + (k === 1 ? ' (step 2)' : '') + '.</p>' +
-      '<div class="sxe-math">BV │ x₁  x₂ │ s₁  s₂ ║ b<sub>i</sub> │ θ<sub>i</sub>\n(coming soon)</div>';
+      '<div class="sxe-math">BV │ x₁  x₂ │ s₁  s₂ ║ b<sub>i</sub> │ θ<sub>i</sub>\n(appears in step 3)</div>';
     var T = sp.T, idx = T === T0 ? 0 : T === T1 ? 1 : T === T2 ? 2 : null;
     var sol = idx === null ? null : S.solution(T);
     var h = '<h3 style="margin:0 0 6px">' + (idx === null ? 'Tableau 0 → 1 <span class="muted" style="font-size:15px">(being rebuilt)</span>' :
@@ -389,8 +389,8 @@ G.modes.simplexExplain = function (root, cfg, api) {
   /* ---------- check widget ---------- */
   function checkBox(id) {
     var c = checks[id];
-    if (res[id]) return '<div class="sxe-check"><h3>Check yourself ✓</h3><p style="margin:0">' + c.q + '</p><div class="fb good">' + c.ok + '</div></div>';
-    return '<div class="sxe-check" data-check="' + id + '"><h3>Check yourself</h3><p>' + c.q + '</p><div class="row"><input class="num" id="sxe-in" inputmode="decimal" aria-label="Your answer" autocomplete="off">' +
+    if (res[id]) return '<div class="sxe-check"><p style="margin:0"><b>Check yourself ✓</b> ' + c.q + '</p><div class="fb good">' + c.ok + '</div></div>';
+    return '<div class="sxe-check" data-check="' + id + '"><p style="margin:0 0 6px"><b>Check yourself:</b> ' + c.q + '</p><div class="row"><input class="num" id="sxe-in" inputmode="decimal" aria-label="Your answer" autocomplete="off">' +
       '<button class="btn small" id="sxe-ok">Check</button><button class="btn small ghost" id="sxe-show">Show me</button></div><div class="fb" id="sxe-fb"></div>' +
       '<p class="muted smx-small" style="margin:6px 0 0">Answer (or press "Show me") to unlock Next.</p></div>';
   }
@@ -438,6 +438,7 @@ G.modes.simplexExplain = function (root, cfg, api) {
       '<p class="smx-small" style="margin:4px 0 0;color:#cfe3e0">Keyboard: ← back · → next. Left: the tableau. Right: the same step as a picture.</p>';
     tabEl.innerHTML = tableau(val(fr.tab));
     txtEl.innerHTML = fr.text();
+    var cb = txtEl.querySelector('.sxe-check'); if (cb) { txtEl.insertBefore(cb, txtEl.firstChild); cb.style.marginTop = '0'; } // the question sits right under the tableau
     figEl.innerHTML = figure(val(fr.fig));
     capEl.innerHTML = val(fr.cap);
     botEl.innerHTML = buttons();
@@ -452,9 +453,9 @@ G.modes.simplexExplain = function (root, cfg, api) {
   function next() {
     if (blocked()) return;
     if (k === frames.length - 1) { document.removeEventListener('keydown', onKey); api.done(); return; }
-    k++; render();
+    k++; render(); api.focus(navEl);
   }
-  function back() { if (k > 0) { k--; render(); } }
+  function back() { if (k > 0) { k--; render(); api.focus(navEl); } }
   function onKey(e) {
     if (!root.isConnected) { document.removeEventListener('keydown', onKey); return; }
     if (e.altKey || e.ctrlKey || e.metaKey) return;

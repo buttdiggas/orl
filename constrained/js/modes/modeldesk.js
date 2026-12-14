@@ -5,7 +5,7 @@ G.modes.modeldesk = function (root, key, api) {
     '<span class="tag teal">Model sheet</span><h2 style="color:#1b1b1e">' + D.title + '</h2><p style="color:#1b1b1e">' + D.brief + '</p>' +
     '<pre id="sheet" style="font-size:clamp(15px,2vw,19px);line-height:1.7;background:#fff;border:3px solid #1b1b1e;border-radius:6px;padding:14px 16px;color:#1b1b1e;overflow-x:auto;margin:0"></pre></div>' +
     (D.pic === 'truck' || key === 'pallets' ? '<svg viewBox="0 0 600 120" style="position:static;width:100%;height:auto;display:block" aria-hidden="true">' + truck() + '</svg>' : '<div class="pic" style="aspect-ratio:1000/420;border-width:3px 0 0;border-radius:0">' + Art.scene(D.bg || 'office', D.who || 'greta', 'neutral', 'left') + '</div>') + '</div>' +
-    '<div class="panel"><span class="tag">Model Desk</span><h2>What do we decide, want, and obey?</h2>' + primer() + '<div id="slots"></div><div class="fb" id="fb"></div><div id="go"></div></div>';
+    '<div class="panel"><span class="tag">Model Desk</span><h2>What do we decide, want, and obey?</h2><div id="slots"></div><div class="fb" id="fb"></div><div id="go"></div><div id="doneSlots"></div>' + primer() + '</div>';
   var fb = root.querySelector('#fb');
   function primer() {
     var UI = Content.ui, P = D.primer || {};
@@ -31,21 +31,26 @@ G.modes.modeldesk = function (root, key, api) {
     root.querySelector('#sheet').textContent = lines.join('\n');
   }
   function render() {
-    root.querySelector('#slots').innerHTML = D.slots.map(function (s, i) {
+    // current card first; answered cards fold below (the sheet on the left shows the result)
+    var cur = D.slots.findIndex(function (_, i) { return !done[i]; }), nDone = Object.keys(done).length;
+    function slotHtml(s, i) {
       return '<div class="slot"><h3>' + (i + 1) + '. ' + s.q + (s.multi ? ' <span class="muted" style="font-size:14px">(select all that belong)</span>' : '') + '</h3><div class="opts">' +
         s.opts.map(function (o, k) {
           var cls = done[i] ? (o[1] ? (s.multi && !(chosen[i] || []).includes(k) ? '' : 'ok') : '') : (s.multi && (chosen[i] || []).indexOf(k) >= 0 ? 'ok' : '');
           if (!done[i] && s.wrong && s.wrong[k]) cls = 'no';
           return '<button class="opt ' + cls + '" data-s="' + i + '" data-k="' + k + '"' + (done[i] ? ' disabled' : '') + '>' + o[0] + '</button>';
         }).join('') + '</div>' + (s.multi && !done[i] ? '<div style="margin-top:8px"><button class="btn small" data-check="' + i + '">Check constraints</button></div>' : '') + '</div>';
-    }).join('');
+    }
+    root.querySelector('#slots').innerHTML = cur >= 0 ? '<p class="muted" style="margin:0 0 4px;font-size:14px">Card ' + (cur + 1) + ' of ' + D.slots.length + '</p>' + slotHtml(D.slots[cur], cur) : '';
+    root.querySelector('#doneSlots').innerHTML = nDone ? '<details style="margin:12px 0"><summary>Answered cards (' + nDone + ')</summary>' + D.slots.map(function (s, i) { return done[i] ? slotHtml(s, i) : ''; }).join('') + '</details>' : '';
     root.querySelectorAll('.opt').forEach(function (b) { b.onclick = function () { pick(+b.dataset.s, +b.dataset.k); }; });
     root.querySelectorAll('[data-check]').forEach(function (b) { b.onclick = function () { check(+b.dataset.check); }; });
     sheet();
     if (Object.keys(done).length === D.slots.length) {
-      root.querySelector('#go').innerHTML = '<p style="margin-top:12px"><b>Model complete.</b> AURA can\'t argue with it, because every line has a meaning.</p>' + (D.recap ? Content.ui.recap(D.recap) : '') + '<button class="btn" id="nx">Solve it ▸</button>';
+      root.querySelector('#go').innerHTML = '<div class="row" style="margin-top:12px;align-items:center;flex-wrap:nowrap"><button class="btn" id="nx" style="flex:none">Solve it ▸</button><span><b>Model complete.</b> AURA can\'t argue with it, because every line has a meaning.</span></div>' + (D.recap ? Content.ui.recap(D.recap) : '');
       root.querySelector('#nx').onclick = api.done;
     }
+    api.focus(root.querySelector(cur >= 0 ? '#slots' : '#nx'));
   }
   function pick(i, k) {
     var s = D.slots[i];

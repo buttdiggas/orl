@@ -58,6 +58,11 @@ var G = (function () {
     run = { id: id, step: 0, mistakes: 0, hints: 0 };
     nextStep(root);
   }
+  // bring el into view only if it is (partly) off screen; never jumps when it is already visible
+  function focus(el) {
+    if (!el || !el.getBoundingClientRect) return;
+    setTimeout(function () { var r = el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) el.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 0);
+  }
   function nextStep(root) {
     var ep = Content.episodes[run.id], step = ep.steps[run.step];
     if (!step) return finish(root);
@@ -66,12 +71,14 @@ var G = (function () {
     if (step.type === 'vane') return vaneCard(root, step, adv);
     if (step.type === 'mode') {
       root.innerHTML = bar() + '<main class="stage" id="mode"></main>';
+      window.scrollTo(0, 0);
       wireBar(root);
       var api = {
         done: adv,
         mistake: function () { run.mistakes++; },
         hint: function () { run.hints++; },
-        fb: function (box, msg, kind) { box.className = 'fb ' + (kind || ''); box.innerHTML = msg; },
+        fb: function (box, msg, kind) { box.className = 'fb ' + (kind || ''); box.innerHTML = msg; focus(box); },
+        focus: focus, // modes call api.focus(el) when a new step prompt appears
         esc: esc, toast: toast
       };
       return modes[step.mode](root.querySelector('#mode'), step.cfg, api);

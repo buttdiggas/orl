@@ -25,9 +25,11 @@ G.modes.lpgraph = function (root, cfg, api) {
     '<span><span class="cx-sw" style="background:#fff"></span>corner</span><span><span class="cx-sw" style="background:#e0a526"></span>optimum</span>' +
     '<span style="white-space:normal">Axes count pallets: ' + D.xlab + '; ' + D.ylab + '.</span></div>';
 
+  if (matchMedia('(max-width:760px)').matches) legend = '<details style="background:#fffdf7;padding:4px 12px"><summary>Legend</summary>' + legend + '</details>'; // narrow: the step prompt follows the graph
   root.innerHTML = '<div class="fig" id="lpf" style="display:flex;flex-direction:column;min-height:520px"><svg style="position:relative;inset:auto;flex:1 1 auto;width:100%;min-height:380px"></svg>' + legend + '</div>' +
     '<div class="panel"><span class="tag">' + (sab ? 'Threat level T2 · Sabotage' : 'Field Ops · Graphical method') + '</span>' +
     '<h2>' + (sab ? 'Redraw the region' : 'Find the best load') + '</h2>' +
+    '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin:10px 0 14px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' +
     UI.brief(sab ? 'lp-sab' : 'lp-base', sab ? {
       q: 'Vane allows at most one heavy pallet (x₂ ≤ 1). What is the best load now, and how many € does that cost us?',
       idea: 'A new constraint is one more half‑plane. It can only shrink the region, so the optimum can only stay or get worse.',
@@ -44,9 +46,8 @@ G.modes.lpgraph = function (root, cfg, api) {
       '<li>A line such as x₁ + x₂ = 5 is where a limit is used <b>exactly</b> (all 5 spaces full). One side keeps the limit; the other breaks it.</li>' +
       '<li>The <b>shaded region</b> = loads that respect every limit at once: the feasible region.</li>' +
       '<li><b>Corners</b> = points where two limits (or an axis) meet.</li>' +
-      '<li>The <b>red dotted line</b> joins all loads with the same revenue F in €. Moving it up and right raises F.</li></ul>') +
-    '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
-  if (!document.getElementById('cx-lp-style')) { var st = document.createElement('style'); st.id = 'cx-lp-style'; st.textContent = '@media(min-width:761px){#lpf{position:sticky;top:12px;align-self:start;height:calc(100vh - 100px)}}'; document.head.appendChild(st); }
+      '<li>The <b>red dotted line</b> joins all loads with the same revenue F in €. Moving it up and right raises F.</li></ul>') + '</div>';
+  if (!document.getElementById('cx-lp-style')) { var st = document.createElement('style'); st.id = 'cx-lp-style'; st.textContent = '@media(min-width:761px){#lpf{position:sticky;top:12px;align-self:start;height:calc(100vh - 100px)}}@media(max-width:760px){#lpf{min-height:0!important}}'; document.head.appendChild(st); }
   var svg = root.querySelector('svg'), task = root.querySelector('#task'), fb = root.querySelector('#fb'), M = {};
 
   function clip(poly, a, b) {
@@ -224,6 +225,7 @@ G.modes.lpgraph = function (root, cfg, api) {
       task.querySelector('#nx').onclick = function () { ro.disconnect(); api.done(); };
     }
     draw();
+    api.focus(task.offsetHeight < innerHeight - 40 ? task : task.firstElementChild || task);
   }
   root.querySelector('#hint').onclick = function () {
     api.hint();

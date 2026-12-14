@@ -120,7 +120,9 @@ G.smxStyle = function () {
     '.smx details p,.smx details li{font-size:14px;margin:4px 0}.smx ol,.smx ul{margin:4px 0 4px 20px;padding:0}.smx-small{font-size:14px}' +
     '.smx-legend{font-size:13px;line-height:1.45;background:#fff;border:2px solid #1b1b1e;border-radius:6px;padding:6px 10px;margin-bottom:8px}' +
     '.smx-legend .sw{display:inline-block;width:14px;height:12px;border:1px solid #1b1b1e;vertical-align:-2px;margin:0 3px 0 6px}.smx-scaf{font-size:14px;margin:4px 0 8px 18px;padding:0}' +
-    '@media(max-width:520px){.smx .tb td,.smx .tb th{padding:4px 5px;font-size:13px}}';
+    '@media(max-width:520px){.smx .tb td,.smx .tb th{padding:4px 5px;font-size:13px}.smx #tabs input.num{width:3.2em!important;padding:4px}}' +
+    '@media(min-width:761px){.smx #tabs table.tb{table-layout:fixed;width:100%}.smx #tabs input.num{width:100%;max-width:4.6em;box-sizing:border-box}}.smx-hist summary{font-size:15px}' +
+    '@media(max-width:760px){#mode>.fig.smx{min-height:0!important}}';
   document.head.appendChild(st);
 };
 
@@ -154,8 +156,9 @@ G.modes.simplex = function (root, cfg, api) {
   function rowStr(R) { return '(' + R.a.map(f).join(', ') + ' | ' + f(R.b) + ')'; }
   function zStr(Tb) { return '(' + Tb.z.map(f).join(', ') + ' | ' + f(Tb.zval) + ')'; }
 
-  root.innerHTML = '<div class="fig smx" style="min-height:440px;padding:14px;overflow:auto;align-self:start"><div class="smx-legend" id="legend"></div><div id="tabs"></div>' +
-    '<details' + (firstVisit ? ' open' : '') + '><summary>How to read the tableau</summary><ul>' +
+  var narrow = matchMedia('(max-width:760px)').matches;
+  root.innerHTML = '<div class="fig smx" style="min-height:440px;padding:14px;overflow:auto;align-self:start"><div id="tabs"></div>' + (narrow ? '<details><summary>Legend</summary><div class="smx-legend" id="legend"></div></details>' : '<div class="smx-legend" id="legend"></div>') + '<div id="hist"></div>' +
+    '<details' + (firstVisit && !narrow ? ' open' : '') + '><summary>How to read the tableau</summary><ul>' +
     '<li><b>Columns</b> ' + T.names.map(function (s, j) { return '<b>' + s + '</b> = ' + meaning(j); }).join('; ') + '.</li>' +
     '<li><b>BV</b> (basic variable) = the variable this row is solved for; its value is <b>b<sub>i</sub></b>. Every variable not listed as BV is 0.</li>' +
     '<li><b>A number inside</b> = how much that row\'s BV drops when one unit of the column variable comes in' + (story.short ? ' (3 under x₂ in the s₂ row: one heavy pallet uses 3 t).' : '.') + '</li>' +
@@ -163,17 +166,16 @@ G.modes.simplex = function (root, cfg, api) {
     '<li><b>θ<sub>i</sub></b> = b<sub>i</sub> ÷ entry in the pivot column, only for positive entries: how far the entering variable can grow before row i runs out' + (story.short ? ' (in pallets)' : '') + '. The smallest θ wins.</li></ul></details>' +
     '</div>' +
     '<div class="panel smx"><span class="tag">' + esc(cfg.tag || 'Field Ops · Primal simplex') + '</span><h2>' + esc(cfg.title || 'Run the tableau') + '</h2>' +
-    '<details' + (firstVisit ? ' open' : '') + '><summary>What\'s going on</summary>' +
+    '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin:10px 0 14px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' +
+    '<details><summary>What\'s going on</summary>' +
     '<p><b>The question:</b> ' + (cfg.question || 'which values of ' + T.names.slice(0, n).join(', ') + ' give the largest F without breaking a constraint?') + '</p>' +
     '<p><b>The idea:</b> start at "do nothing" (all x = 0, only slack). Again and again, bring in the variable that raises F fastest, as far as the tightest constraint allows. Stop when no variable can raise F any more.</p>' +
     '<p><b>What you\'ll do:</b></p><ol>' + (cfg.teach ? '<li>Watch the first pivot, step by step.</li><li>Do the second pivot with prompts.</li>' : '<li>Run every pivot yourself: pivot column, θ, pivot row, new b and F row.</li>') +
     '<li>Read x*, F* and the multipliers π from the final tableau.</li>' + (cfg.offer ? '<li>Use π to judge Vane\'s offer.</li>' : '<li>Say which resource is worth the most.</li>') + '</ol></details>' +
     '<pre class="mono" style="background:#fff;border:2px solid #1b1b1e;padding:10px;border-radius:6px;overflow-x:auto;margin:0 0 10px">max F = ' + lin(cfg.c) + (unit ? '   (' + unit + ')' : '') + '\n' +
     cfg.A.map(function (a, i) { return lin(a) + ' ≤ ' + cfg.b[i] + (cfg.rows ? '   (' + cfg.rows[i] + ')' : ''); }).join('\n') + '\n' +
-    T.names.slice(0, n).join(', ') + ' ≥ 0</pre>' +
-
-    '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
-  var tabs = root.querySelector('#tabs'), task = root.querySelector('#task'), fb = root.querySelector('#fb');
+    T.names.slice(0, n).join(', ') + ' ≥ 0</pre></div>';
+  var tabs = root.querySelector('#tabs'), histEl = root.querySelector('#hist'), task = root.querySelector('#task'), fb = root.querySelector('#fb');
   root.querySelector('#legend').innerHTML = '<b>Legend</b> · ' + T.names.slice(n).map(function (s, i) { return s + ' = ' + meaning(n + i); }).join(' · ') +
     ' · F row: negative = raising it still pays' + (unit ? ' (' + unit + ' per unit)' : '') + ' · θ = how many units of the entering variable fit' +
     '<span class="sw" style="background:#fde9b0"></span>pivot row / column<span class="sw" style="background:#e0a526"></span>pivot element';
@@ -211,8 +213,10 @@ G.modes.simplex = function (root, cfg, api) {
     return h;
   }
   function draw() {
-    var h = hist.map(function (H, k) { return table(H.T, k, { l: H.l, r: H.r, theta: H.theta }); }).join('');
-    var k = hist.length;
+    var k = hist.length, h = '';
+    // the fill step computes from the previous tableau, so it stays on screen above the inputs
+    var keep = phase === 'fill' ? 1 : 0, old = hist.slice(0, k - keep);
+    if (keep) { var H0 = hist[k - 1]; h += table(H0.T, k - 1, { l: H0.l, r: H0.r, theta: H0.theta }); }
     if (phase === 'col' && mode() === 'narrate') h += narTables(k);
     else if (phase === 'col') h += table(T, k, { pickCol: true });
     else if (phase === 'theta') h += table(T, k, { l: l, thetaInput: true });
@@ -220,6 +224,8 @@ G.modes.simplex = function (root, cfg, api) {
     else if (phase === 'fill') h += table(next, k, { bInput: true, zInput: true });
     else h += table(T, k, {});
     tabs.innerHTML = h;
+    histEl.innerHTML = old.length ? '<details class="smx-hist"><summary>History: earlier tableaux (' + old.length + ')</summary>' +
+      old.map(function (H, i) { return table(H.T, i, { l: H.l, r: H.r, theta: H.theta }); }).reverse().join('') + '</details>' : '';
     tabs.querySelectorAll('[data-col]').forEach(function (c) { c.onclick = function () { pickCol(+c.dataset.col); }; c.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickCol(+c.dataset.col); } }; });
     tabs.querySelectorAll('[data-row]').forEach(function (c) { c.onclick = function () { pickRow(+c.dataset.row); }; c.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickRow(+c.dataset.row); } }; });
   }
@@ -262,6 +268,7 @@ G.modes.simplex = function (root, cfg, api) {
     var md = mode(), tagT = md === 'narrate' ? '<span class="tag teal">I do · watch pivot 1</span>' : md === 'guided' ? '<span class="tag teal">We do · pivot 2 with prompts</span>' : (cfg.teach || hist.length ? '<span class="tag teal">You do</span>' : '<span class="tag teal">You do · alone</span>');
     if (phase === 'col' && md === 'narrate') {
       task.innerHTML = tagT + narText() + '<button class="btn" id="nx">' + (nar < 5 ? 'Next ▸' : 'Your turn ▸') + '</button>';
+      api.focus(task.offsetHeight < innerHeight - 40 ? task : task.firstElementChild || task);
       task.querySelector('#nx').onclick = function () {
         if (nar < 5) { nar++; return render(); }
         var d = narData(); hist.push({ T: T, l: d.l, r: d.r, theta: d.th }); T = d.N; api.fb(fb, '', ''); render();
@@ -324,6 +331,7 @@ G.modes.simplex = function (root, cfg, api) {
         '<button class="btn" id="nx">Continue ▸</button>';
       task.querySelector('#nx').onclick = function () { api.done(); };
     }
+    api.focus(task.offsetHeight < innerHeight - 40 ? task : task.firstElementChild || task);
   }
 
   function pickCol(j) {
@@ -492,7 +500,7 @@ G.modes.nonstandard = function (root, cfg, api) {
   var WHO = { bigm: 'Big‑M', two: '2‑phase', both: 'both' };
 
   root.innerHTML = '<div class="fig smx" style="min-height:440px;padding:14px;overflow:auto;align-self:start"><div id="model"></div>' +
-    '<details' + (firstVisit ? ' open' : '') + '><summary>How to read: slack, surplus, artificial, M</summary><ul>' +
+    '<details' + (firstVisit && !matchMedia('(max-width:760px)').matches ? ' open' : '') + '><summary>How to read: slack, surplus, artificial, M</summary><ul>' +
     '<li><b>Slack s</b> (≤ rows): capacity left over, e.g. unused machine hours. At "produce nothing" it equals the full capacity, so it is a legal start.</li>' +
     '<li><b>Surplus s</b> (≥ rows): how far we are <b>above</b> the minimum, e.g. items beyond the 10‑item lot. It is subtracted (x₁ + x₂ − s₄ = 10). At "produce nothing" it would be −10: impossible, since s ≥ 0.</li>' +
     '<li><b>Artificial k</b>: a bookkeeping helper with no meaning in the factory. k₁ = 10 pretends 10 items already exist so the start is legal. Because they do not exist, k must reach 0 before the plan is real.</li>' +
@@ -500,11 +508,11 @@ G.modes.nonstandard = function (root, cfg, api) {
     '<li><b>z<sub>j</sub> row</b>: as in the pallet tableau, a negative entry means "raising this variable still pays"; the most negative enters. The last cell is the objective value.</li></ul></details>' +
     '</div>' +
     '<div class="panel smx"><span class="tag red">Threat level T2 · Contract clauses</span><h2>Read the fine print</h2>' +
-    '<details' + (firstVisit ? ' open' : '') + '><summary>What\'s going on</summary>' +
+    '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin:10px 0 14px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' +
+    '<details><summary>What\'s going on</summary>' +
     '<p><b>The question:</b> the factory makes x₁ items of product A (€12 each) and x₂ items of B (€8 each) within three machine‑hour limits. Vane adds "at least 10 items" and "3 B per A". How do we even start the tableau, and what do the clauses cost in €?</p>' +
     '<p><b>The idea:</b> the simplex needs a start where every basic variable is ≥ 0. A ≥ row has no such start, so we borrow an <b>artificial variable</b> k ("paper items") and then force it back to 0 with Big‑M or 2‑phase.</p>' +
-    '<p><b>What you\'ll do:</b></p><ol><li>Type the slack of the ≥ row at "produce nothing".</li><li>Choose slack / surplus + artificial / split for each row.</li><li>Big‑M start tableau: watch the z<sub>j</sub> row being cleaned, then clean the rest yourself, write the phase‑1 row, and do the first ratio test.</li><li>Follow the pivots to the new optimum; sort statements: Big‑M or 2‑phase.</li><li>Check the optimum by substitution and price the clauses in €.</li></ol></details>' +
-    '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
+    '<p><b>What you\'ll do:</b></p><ol><li>Type the slack of the ≥ row at "produce nothing".</li><li>Choose slack / surplus + artificial / split for each row.</li><li>Big‑M start tableau: watch the z<sub>j</sub> row being cleaned, then clean the rest yourself, write the phase‑1 row, and do the first ratio test.</li><li>Follow the pivots to the new optimum; sort statements: Big‑M or 2‑phase.</li><li>Check the optimum by substitution and price the clauses in €.</li></ol></details></div>';
   var model = root.querySelector('#model'), task = root.querySelector('#task'), fb = root.querySelector('#fb');
 
   function tableau(zrow, zlabel, extra) {
@@ -516,7 +524,7 @@ G.modes.nonstandard = function (root, cfg, api) {
   }
   function drawModel() {
     var h = '<h3>Factory plan + Vane\'s clauses</h3><pre class="mono" style="background:#fff;border:2px solid #1b1b1e;padding:10px;border-radius:6px;overflow-x:auto;margin:0 0 8px">max z = 12x₁ + 8x₂   (€)\n' + D.labels.join('\n') + '\nx₁, x₂ ≥ 0</pre>' +
-      '<div class="smx-legend"><b>Legend</b> · x₁ = items of A (€12) · x₂ = items of B (€8) · NB = constraint (Nebenbedingung) · s = slack (≤) or surplus (≥) · k = artificial, must end at 0 · z in €</div>';
+      (matchMedia('(max-width:760px)').matches ? '<details><summary>Legend</summary>' : '') + '<div class="smx-legend"><b>Legend</b> · x₁ = items of A (€12) · x₂ = items of B (€8) · NB = constraint (Nebenbedingung) · s = slack (≤) or surplus (≥) · k = artificial, must end at 0 · z in €</div>' + (matchMedia('(max-width:760px)').matches ? '</details>' : '');
     h += '<h3>Start tableau rows</h3><div class="scroll"><table class="tb"><tr><th>NB</th><th>add</th><th>equation</th><th>start BV</th></tr>';
     D.labels.forEach(function (_, i) {
       var kd = done[i] ? D.kinds[i] : null;
@@ -612,8 +620,9 @@ G.modes.nonstandard = function (root, cfg, api) {
         '<p>Then s₄ enters (z = −9), s₁ leaves (machine hours of NB1 used up): <b>(8; 24), z = 288</b>. One more degenerate pivot swaps s₅ and s₆; after it every z<sub>j</sub> ≥ 0. The full path is now shown with the model.</p><div class="row"><button class="btn" id="nx">Next ▸ Big‑M or 2‑phase?</button></div>';
       task.querySelector('#nx').onclick = function () { phase = 'method'; api.fb(fb, '', ''); render(); };
     } else if (phase === 'method') {
-      task.innerHTML = '<p><b>Step 4 · Big‑M or 2‑phase?</b> Both push the paper items k out of the basis. Sort each statement.</p>' +
-        stmts.map(function (s, i) {
+      var order = stmts.map(function (_, i) { return i; }).filter(function (i) { return !picked[i]; }).concat(stmts.map(function (_, i) { return i; }).filter(function (i) { return picked[i]; }));
+      task.innerHTML = '<p><b>Step 4 · Big‑M or 2‑phase?</b> Both push the paper items k out of the basis. Sort each statement (' + Object.keys(picked).length + ' of ' + stmts.length + ' sorted).</p>' +
+        order.map(function (i) { var s = stmts[i];
           return '<div class="slot" style="margin:8px 0;padding:8px"><div style="margin-bottom:6px">' + s[0] + '</div><div class="row">' +
             Object.keys(WHO).map(function (w) { return '<button class="opt" style="padding:6px 10px;min-height:36px" data-s="' + i + '" data-w="' + w + '"' + (picked[i] ? ' disabled' : '') + '>' + WHO[w] + '</button>'; }).join('') + '</div></div>';
         }).join('');
@@ -641,6 +650,7 @@ G.modes.nonstandard = function (root, cfg, api) {
         '<button class="btn" id="nx">Continue ▸</button>';
       task.querySelector('#nx').onclick = function () { api.done(); };
     }
+    api.focus(task.offsetHeight < innerHeight - 40 ? task : task.firstElementChild || task);
   }
   function kind(q, btn) {
     var want = D.kinds[k];

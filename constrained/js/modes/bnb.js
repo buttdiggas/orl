@@ -6,8 +6,6 @@ G.modes.bnb = function (root, cfg, api) {
   var order = it.map(function (_, i) { return i; }).sort(function (a, b) { return it[b][1] / it[b][0] - it[a][1] / it[a][0]; });
   var nodes = [], sel = 0, stage = 'narrate', nstep = 0, guided = 'branch', usedRound = null;
   var intU = it.every(function (p) { return Math.round(p[1]) === p[1]; });
-  G._seen = G._seen || {};
-  var first = !G._seen.bnb; G._seen.bnb = true;
   nodes.push(mk(null, 'P', {})); nodes[0].typed = true;
 
   function mk(parent, name, fix) { var nd = { parent: parent, name: name, fix: fix, status: 'open', typed: false }; relax(nd); if (nd.inf) nd.typed = true; return nd; }
@@ -78,25 +76,24 @@ G.modes.bnb = function (root, cfg, api) {
     document.head.appendChild(st);
   }
 
-  root.innerHTML = '<div class="fig bnb" style="min-height:0;display:flex;flex-direction:column;align-self:start"><svg style="position:relative;display:block;width:100%;height:clamp(300px,62vw,400px);flex:none"></svg><div class="bnb-legend" id="legend"></div><div style="padding:0 10px 10px">' +
-    '<details' + (first ? ' open' : '') + ' id="howto"><summary>How to read a node: F = N + S</summary>' +
-    '<p><b>F</b> = the most this branch could earn if fractions were allowed (k€). It is an <b>upper bound</b>: no whole plan in the branch earns more.</p>' +
-    '<p><b>N</b> = earnings of the projects fixed to 1. <b>S</b> = greedy relaxed fill of the remaining budget by ratio q = u/w (the last project may be a fraction).</p>' +
-    '<p><b>G<sup>max</sup></b> = earnings of the best <b>whole</b> plan found so far (a lower bound). The optimum lies between G<sup>max</sup> and the root F.</p>' +
-    '<div id="bd"></div></details>' +
-    '</div></div>' +
-    '<div class="panel bnb"><span class="tag">Field Ops · Branch &amp; Bound</span><h2>Fund the right projects</h2>' +
-    '<details' + (first ? ' open' : '') + '><summary>What\'s going on</summary>' +
-    '<p><b>The question:</b> Kranich has a budget of ' + V + ' k€. Which projects do we fund to earn the most? Each project is all or nothing (x<sub>i</sub> = 1 fund, 0 skip).</p>' +
-    '<p><b>The idea:</b> allowing fractions of projects is easy and gives an <b>upper bound F</b>. Split on the fractional project (fund it / skip it). Cut every branch whose F cannot beat the best whole plan we already have, <b>G<sup>max</sup></b>.</p>' +
-    '<p><b>What you\'ll do:</b></p><ol><li>Follow the root step (narrated).</li><li>Make the first branch with guidance and compute one F with help.</li><li>For each new node: type its F, then branch, prune or record a new best plan.</li></ol></details>' +
+  root.innerHTML = '<div class="fig bnb" style="min-height:0;display:flex;flex-direction:column;align-self:start"><svg style="position:relative;display:block;width:100%;height:clamp(300px,62vw,400px);flex:none"></svg><div class="bnb-legend" id="legend"></div></div>' +
+    '<div class="panel bnb"><span class="tag">Field Ops · Branch &amp; Bound</span><h2>Fund the right projects</h2><p class="mono bnb-small" id="gm"></p><div id="task"></div><div class="fb" id="fb"></div>' +
     '<div class="scroll"><table class="tb"><tr><th>project i</th>' + it.map(function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') + '</tr>' +
     '<tr><td>invest w<sub>i</sub> (k€)</td>' + it.map(function (p) { return '<td>' + p[0] + '</td>'; }).join('') + '</tr><tr><td>earn u<sub>i</sub> (k€)</td>' + it.map(function (p) { return '<td>' + p[1] + '</td>'; }).join('') + '</tr>' +
     '<tr><td>q = u/w</td>' + it.map(function (_, i) { return '<td>' + q(i) + '</td>'; }).join('') + '</tr></table></div>' +
     '<p class="bnb-small muted" style="margin:4px 0">q = k€ earned per k€ invested. All amounts in k€.</p>' +
-    '<p class="mono bnb-small" style="margin-top:6px">Budget V = ' + V + ' k€ · max Σ u<sub>i</sub>x<sub>i</sub>, Σ w<sub>i</sub>x<sub>i</sub> ≤ ' + V + ', x<sub>i</sub> ∈ {0,1}</p><p class="mono bnb-small" id="gm"></p>' +
-    
-    '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
+    '<p class="mono bnb-small" style="margin-top:6px">Budget V = ' + V + ' k€ · max Σ u<sub>i</sub>x<sub>i</sub>, Σ w<sub>i</sub>x<sub>i</sub> ≤ ' + V + ', x<sub>i</sub> ∈ {0,1}</p>' +
+    '<div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' +
+    '<details id="howto"><summary>How to read a node: F = N + S</summary>' +
+    '<p><b>F</b> = the most this branch could earn if fractions were allowed (k€). It is an <b>upper bound</b>: no whole plan in the branch earns more.</p>' +
+    '<p><b>N</b> = earnings of the projects fixed to 1. <b>S</b> = greedy relaxed fill of the remaining budget by ratio q = u/w (the last project may be a fraction).</p>' +
+    '<p><b>G<sup>max</sup></b> = earnings of the best <b>whole</b> plan found so far (a lower bound). The optimum lies between G<sup>max</sup> and the root F.</p>' +
+    '<div id="bd"></div></details>' +
+    '<details><summary>What\'s going on</summary>' +
+    '<p><b>The question:</b> Kranich has a budget of ' + V + ' k€. Which projects do we fund to earn the most? Each project is all or nothing (x<sub>i</sub> = 1 fund, 0 skip).</p>' +
+    '<p><b>The idea:</b> allowing fractions of projects is easy and gives an <b>upper bound F</b>. Split on the fractional project (fund it / skip it). Cut every branch whose F cannot beat the best whole plan we already have, <b>G<sup>max</sup></b>.</p>' +
+    '<p><b>What you\'ll do:</b></p><ol><li>Follow the root step (narrated).</li><li>Make the first branch with guidance and compute one F with help.</li><li>For each new node: type its F, then branch, prune or record a new best plan.</li></ol></details>' +
+    '</div>';
   var svg = root.querySelector('svg'), task = root.querySelector('#task'), fb = root.querySelector('#fb'), legend = root.querySelector('#legend'), bd = root.querySelector('#bd');
 
   function draw() { if (!svg.clientWidth || !svg.isConnected) return;
@@ -153,6 +150,7 @@ G.modes.bnb = function (root, cfg, api) {
     function () { return '<p><b>Step 5 · Why branch?</b> x3 = ' + fr(rootN.x[rootN.frac], rootN.frac) + ': we cannot fund 62 % of a project. So we split on x3: one branch funds project 3 (x3 = 1), the other skips it (x3 = 0). Your turn.</p>'; }
   ];
 
+  function shown() { draw(); if (api.focus) api.focus(task); } // keep the current step on screen
   function render() {
     root.querySelector('#gm').innerHTML = gmText();
     var nd = nodes[sel];
@@ -160,7 +158,7 @@ G.modes.bnb = function (root, cfg, api) {
       bd.innerHTML = breakdown(rootN, nstep >= 2);
       task.innerHTML = '<span class="tag teal">I do · watch the root</span>' + NARR[nstep]() + '<div class="row"><button class="btn" id="nx">' + (nstep < NARR.length - 1 ? 'Next ▸' : 'Start branching ▸') + '</button></div>';
       task.querySelector('#nx').onclick = function () { nstep++; if (nstep >= NARR.length) stage = 'play'; render(); };
-      return draw();
+      return shown();
     }
     if (stage === 'recap') return recap();
     var open = nodes.map(function (m, i) { return m.status === 'open' ? i : -1; }).filter(function (i) { return i >= 0; });
@@ -190,7 +188,7 @@ G.modes.bnb = function (root, cfg, api) {
           api.fb(fb, 'Right: F(' + nd.name + ') = ' + f1(nd.N) + ' + ' + f1(nd.S) + ' = <b>' + f1(nd.F) + ' k€</b>. If we fund project 3, the best we could possibly earn is ' + f1(nd.F) + ' k€.', 'good');
           render();
         };
-        return draw();
+        return shown();
       }
       task.innerHTML = '<span class="tag teal">You do</span>' + head + '<p>Type this node\'s bound first. <b>F = N + S</b> in k€ (one decimal is enough):</p>' +
         '<div class="row"><label class="mono">F(' + nd.name + ') = <input class="num" id="fF" aria-label="F of node"> k€</label><button class="btn" id="chk">Check F</button></div>';
@@ -203,7 +201,7 @@ G.modes.bnb = function (root, cfg, api) {
       };
       task.querySelector('#chk').onclick = go;
       task.querySelector('#fF').onkeydown = function (e) { if (e.key === 'Enter') go(); };
-      return draw();
+      return shown();
     }
     var info = nd.inf ? '<p class="mono">The fixed projects already cost ' + nd.ones.reduce(function (s, i) { return s + it[i][0]; }, 0) + ' &gt; ' + V + ' k€.</p>' :
       '<p class="mono bnb-small">relaxed plan x = (' + nd.x.map(fr).join(', ') + ')<br>F = ' + f1(nd.F) + ' k€ vs G<sup>max</sup> = ' + Gmax + ' k€</p>';
@@ -216,7 +214,7 @@ G.modes.bnb = function (root, cfg, api) {
       (guided === 'branch' ? '' : '<div class="row" style="margin-top:8px"><button class="btn small ghost" data-a="bound">Prune: F ≤ G<sup>max</sup></button><button class="btn small ghost" data-a="inf">Prune: infeasible</button><button class="btn small" data-a="inc" style="background:#5cc8c0">New best whole plan</button></div>');
     task.querySelectorAll('[data-b]').forEach(function (b) { b.onclick = function () { act('branch', +b.dataset.b); }; });
     task.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { act(b.dataset.a); }; });
-    draw();
+    shown();
   }
 
   function act(a, v) {
@@ -270,7 +268,7 @@ G.modes.bnb = function (root, cfg, api) {
       '<p><b>Classic pitfall:</b> rounding the LP. Rounding x3 = 13/21 up costs 8 + 16 + 21 = 45 k€ &gt; 37. Rounding down gives projects 4 + 2 = 22 k€, which is 8 k€ short of the optimum. The LP gives a bound, not a plan.</p>' +
       '<button class="btn" id="nx">Report to Greta ▸</button>';
     task.querySelector('#nx').onclick = function () { ro.disconnect(); api.done(); };
-    draw();
+    shown();
   }
 
   root.querySelector('#hint').onclick = function () {

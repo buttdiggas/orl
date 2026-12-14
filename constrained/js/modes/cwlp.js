@@ -154,17 +154,18 @@
 
     root.innerHTML = '<div class="fig cw-fig"><svg viewBox="0 0 640 410" role="img" aria-label="Three depots with capacity bars on the left, five branches on the right, flows as lines"></svg>' + LEGEND + '</div>' +
       '<div class="panel"><span class="tag' + (fire ? ' red' : '') + '">' + TAG + '</span><h2>' + H2 + '</h2>' +
-      U.brief('cw-' + ph, BR) + U.howto('cw-read', 'How to read the figure and the tables', HOW) +
-      '<div id="tbl"></div><div id="sum"></div><div id="task" style="margin-top:10px"></div><div class="fb" id="fb"></div></div>';
+      '<div id="task" style="margin-top:10px"></div><div class="fb" id="fb"></div><div id="tbl"></div><div id="sum"></div>' +
+      U.brief('cw-' + ph, BR) + U.howto('cw-read', 'How to read the figure and the tables', HOW) + '</div>';
     U.wirePaid(root, api);
     var svg = root.querySelector('svg'), tbl = root.querySelector('#tbl'), sumEl = root.querySelector('#sum'), task = root.querySelector('#task'), fb = root.querySelector('#fb');
     function draw(o) { svg.innerHTML = figure({ open: o.open || [true, true, true], x: o.x || null, a: a, d: d, fire: fire, lump: o.lump }); }
 
     // step widgets: each renders into #task and calls next() when solved
+    function shown(el) { if (api.focus) api.focus(el || task); } // keep the new step on screen
     function step(k, html) { return '<div class="cx-step"><div class="k">' + k + '</div>' + html + '</div>'; }
     function idoStep(k, html, next) {
       task.innerHTML = step(k, html + '<div class="row" style="margin-top:8px"><button class="btn small" id="nx">Next ▸</button></div>');
-      task.querySelector('#nx').onclick = next;
+      task.querySelector('#nx').onclick = next; shown();
     }
     function num(k, html, unit, ans, o, next) { // o: { ok, why(v), hint }
       task.innerHTML = step(k, html + '<div class="cx-calc"><input class="num" id="in" inputmode="decimal" autocomplete="off" aria-label="answer in ' + unit + '"> ' + unit + '</div>' +
@@ -179,7 +180,7 @@
       task.querySelector('#ck').onclick = go;
       inp.onkeydown = function (e) { if (e.key === 'Enter') go(); };
       if (o.hint) task.querySelector('#hn').onclick = function () { api.hint(); if (api.toast) api.toast('−€40 · hint'); api.fb(fb, o.hint, ''); };
-      inp.focus();
+      inp.focus({ preventScroll: true }); shown();
     }
     function choose(k, html, opts, next) { // opts: [label, right, why]
       task.innerHTML = step(k, html + '<div class="cw-opts">' + opts.map(function (o, n) { return '<button class="btn small ghost" data-n="' + n + '">' + o[0] + '</button>'; }).join('') + '</div>');
@@ -189,11 +190,12 @@
           if (o[1]) { api.fb(fb, o[2], 'good'); next(o); } else { api.mistake(); api.fb(fb, o[2], 'bad'); b.disabled = true; }
         };
       });
+      shown();
     }
     function seq(list) { var n = 0; (function go() { if (n < list.length) list[n++](go); })(); }
     function finish(rc) {
       task.innerHTML = U.recap(rc) + '<div class="row"><button class="btn" id="fin">Continue ▸</button></div>';
-      task.querySelector('#fin').onclick = function () { api.done(); };
+      task.querySelector('#fin').onclick = function () { api.done(); }; shown(task.querySelector('#fin'));
     }
 
     // ----- phase: model -----
@@ -348,7 +350,7 @@
             hint: 'Compare c<sub>Zj</sub> with c<sub>Cj</sub> for branches 1, 3 and 5, which Cobblemoor serves now.' }, next);
         },
         function () {
-          task.insertAdjacentHTML('beforebegin', U.howto('cw-degen', 'Why can a full wall be worth 0?', '<p>Here total wall = total demand = 55 t/day, so both rows are tight at once (a degenerate optimum). The shadow price then depends on the direction: one more tonne of Zephyr wall is worth 0, but one tonne <i>less</i> makes the whole plan infeasible. Shadow prices hold for small moves in one direction.</p>', true));
+          fb.insertAdjacentHTML('afterend', U.howto('cw-degen', 'Why can a full wall be worth 0?', '<p>Here total wall = total demand = 55 t/day, so both rows are tight at once (a degenerate optimum). The shadow price then depends on the direction: one more tonne of Zephyr wall is worth 0, but one tonne <i>less</i> makes the whole plan infeasible. Shadow prices hold for small moves in one direction.</p>', true));
           U.wirePaid(root, api);
           finish({ title: 'Recap: solving the CWLP', computed: 'Open Cobblemoor and Zephyr Yard: fees 280 + transport 275 = <b>555 €/day</b>. {C, L, Z} costs 650, {C, L} 570, {L, Z} 620, the singles cannot cover 55 t/day. Branch 1 is split 50/50. Shadow prices: Cobblemoor 3 €/day per t, Zephyr 0.',
             why: 'For a fixed open set the flows are a transport LP; comparing the open sets (or branch and bound over y) finds the best set.',

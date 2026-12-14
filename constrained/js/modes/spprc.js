@@ -8,7 +8,7 @@
 
   // ======================= teaching kit (shared with modes/tsp.js) =======================
   // brief = "What's going on" (question / idea / steps), howto = "How to read", recap = end card.
-  // Both <details> are open on the first visit in a session, collapsed afterwards.
+  // Both <details> start folded: the current step sits on top, reference material below.
   var Edu = (typeof window !== 'undefined' && window.EduKit9) || (function () {
     var seen = {};
     var CSS = 'details.e9{background:#fffdf7;color:#1b1b1e;border:2px solid #1b1b1e;border-radius:6px;padding:6px 12px;margin:10px 0;font-size:15px;line-height:1.45}' +
@@ -20,13 +20,13 @@
       '.e9-box .big{font-family:"IBM Plex Mono",monospace;font-size:17px}' +
       'input.num.e9n{width:4.4em;font-size:16px;min-height:36px;padding:2px 6px}' +
       '.e9-scaf{border-left:4px solid #e0a526;padding:2px 0 2px 10px;margin:6px 0}.e9-scaf li{margin:2px 0}' +
-      '.e9-fig{align-self:start;position:sticky;top:12px;height:min(82vh,660px)}@media(max-width:760px){.e9-fig{position:relative;top:0;height:auto}}' +
+      '.e9-fig{align-self:start;position:sticky;top:12px;height:min(82vh,660px)}@media(max-width:760px){.e9-fig{position:relative;top:0;height:auto;min-height:340px!important}}' + // !important beats the inline desktop min-height, so the step prompt sits close under the map
       '.e9-key{font-family:"IBM Plex Mono",monospace;background:#efe8da;border:1px solid #c9bfa9;border-radius:3px;padding:0 4px;white-space:nowrap}';
     function css() {
       if (typeof document === 'undefined' || document.getElementById('e9-css')) return;
       var s = document.createElement('style'); s.id = 'e9-css'; s.textContent = CSS; document.head.appendChild(s);
     }
-    function open(key) { var f = !seen[key]; seen[key] = true; return f ? ' open' : ''; }
+    function open(key) { seen[key] = true; return ''; }
     function li(a) { return a.map(function (s) { return '<li>' + s + '</li>'; }).join(''); }
     var kit = {
       css: css, open: open,
@@ -155,6 +155,10 @@
     var R = cfg.rmax;
     root.innerHTML = '<div class="fig e9-fig" style="min-height:420px"><svg></svg></div><div class="panel"><span class="tag">Field Ops · SPPRC labelling</span>' +
       '<h2>' + (cfg.title || 'Shortest ' + cfg.start + ' → ' + cfg.target + ' path, R<sup>max</sup> = ' + R) + '</h2>' +
+      '<div id="task"></div><div class="fb" id="fb"></div>' +
+      '<div class="row" style="align-items:flex-start;margin-top:12px;gap:16px"><div style="flex:1;min-width:170px"><h3>U · unprocessed</h3><div class="opts" id="U"></div></div>' +
+      '<div style="flex:1;min-width:170px"><h3>P · useful</h3><div class="opts" id="P"></div></div></div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' +
       Edu.brief('spprc-label',
         'What is the shortest route from ' + nm(cfg.start) + ' to ' + nm(cfg.target) + ' (in km) that Mila can drive within the R<sup>max</sup> = ' + R + ' driving minutes she has left before her mandatory break?',
         'Like Dijkstra, we grow partial routes one road at a time. But each partial route carries <b>two</b> numbers, km and minutes, so we may only throw a route away if another one to the same crossing is no worse in <b>both</b>.',
@@ -168,13 +172,9 @@
         'Drop (9,10) because it is "longer" and you lose Fernwood Clinic: the last road B–F adds 3 km, 2 min, so (6,11) becomes 13 min, over the limit, while (9,10) becomes (12,12), the only legal route.</p>' +
         '<p><b>U</b> = unprocessed: partial routes found but not yet extended (<span style="color:' + TOM + ';font-weight:700">red</span> labels on the map). <b>P</b> = useful: routes already extended (<span style="color:' + DPET + ';font-weight:700">dark</span> labels). Standard selection rule: fewest km first; on a tie, the alphabetically first path.</p>' +
         '<p><b>Struck</b> extensions: ✗ cycle (a crossing twice; only elementary paths count), ✗ infeasible (minutes &gt; R<sup>max</sup> = ' + R + '), ✗ dominated.</p>') +
-      '<div id="task"></div><div class="fb" id="fb"></div>' +
-      '<div class="row" style="align-items:flex-start;margin-top:12px;gap:16px"><div style="flex:1;min-width:170px"><h3>U · unprocessed</h3><div class="opts" id="U"></div></div>' +
-      '<div style="flex:1;min-width:170px"><h3>P · useful</h3><div class="opts" id="P"></div></div></div>' +
       '<h3 style="margin-top:14px">Step log</h3>' +
       Edu.howto('spprc-log', 'the step log', '<p>One row per step a)+b). <b>selected</b> = the path moved from U to P. <b>forward star</b> = every one‑road extension with its label (km, min): ✓ = kept in U, <s>struck</s> = discarded with the reason. <b>U after / P after</b> = the two lists at the end of the step. This is exactly the table a typical exercise asks for.</p>') +
-      '<div class="scroll"><table class="tb" id="log"></table></div>' +
-      '<div class="row" style="margin-top:12px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
+      '<div class="scroll"><table class="tb" id="log"></table></div></div>';
     var svg = root.querySelector('svg'), fb = root.querySelector('#fb'), task = root.querySelector('#task');
 
     function onPath(path, u, v) { for (var i = 0; i + 1 < path.length; i++) if ((path[i] === u && path[i + 1] === v) || (path[i] === v && path[i + 1] === u)) return true; return false; }
@@ -278,7 +278,7 @@
           }) + '<button class="btn" id="fin">Continue ▸</button>';
         task.querySelector('#fin').onclick = function () { ro.disconnect(); api.done(); };
       }
-      lists(); draw();
+      lists(); draw(); api.focus(task);
     }
     function select(q) {
       if (phase !== 'select') return;
@@ -385,6 +385,8 @@
 
     root.innerHTML = '<div class="fig e9-fig" style="min-height:460px"><svg style="touch-action:none"></svg></div><div class="panel"><span class="tag">Field Ops · Pareto chart</span>' +
       '<h2>Mila\'s clock: ' + cfg.start + ' → ' + cfg.target + '</h2>' +
+      '<div id="task"></div><div class="fb" id="fb"></div>' +
+      '<div class="row" style="margin-top:10px" id="ctl"><span class="stat" style="border-color:' + INK + '">R<sup>max</sup> line: <b id="lv"></b> min</span><button class="btn small ghost" id="up" aria-label="Raise line">▲</button><button class="btn small ghost" id="dn" aria-label="Lower line">▼</button></div>' +
       Edu.brief('spprc-pareto',
         'Which route from ' + nm(cfg.start) + ' to ' + nm(cfg.target) + ' is the shortest (in km) that Mila can drive within tonight\'s limit (the driving minutes she has left before her mandatory break)?',
         'Draw every route as a dot (km, minutes). A route that another route beats on <b>both</b> km and minutes can never be the answer. The rest form the <b>Pareto frontier</b>, and for any limit the answer is the leftmost frontier dot on or below the limit line.',
@@ -394,8 +396,6 @@
         '<p><b>x‑axis</b> = length in km (the cost we minimise). <b>y‑axis</b> = driving time in minutes (the resource; must stay ≤ R<sup>max</sup>).</p>' +
         '<p><b>Frontier</b> (thick ring, teal staircase) = dots that no other dot beats in both: no other dot is ≤ in km <i>and</i> ≤ in minutes. <b>Red line</b> = R<sup>max</sup>; the shaded area above it and the grey dots are illegal tonight.</p>' +
         '<p><b>Register</b>: every route with its km, minutes, and ✓/✗ = legal under the current line; ★ = on the frontier. Crossings: ' + legend + '.</p>') +
-      '<div id="task"></div><div class="fb" id="fb"></div>' +
-      '<div class="row" style="margin-top:10px" id="ctl"><span class="stat" style="border-color:' + INK + '">R<sup>max</sup> line: <b id="lv"></b> min</span><button class="btn small ghost" id="up" aria-label="Raise line">▲</button><button class="btn small ghost" id="dn" aria-label="Lower line">▼</button></div>' +
       '<h3 style="margin-top:14px">Route register</h3><div class="scroll" style="max-height:260px;overflow-y:auto"><table class="tb" id="reg"></table></div></div>';
     var svg = root.querySelector('svg'), fb = root.querySelector('#fb'), task = root.querySelector('#task');
     function X(c) { return M.l + (c - x0) / (x1 - x0) * (W - M.l - M.r); }
@@ -544,7 +544,7 @@
         reg += '<tr><td style="text-align:left' + (isF ? ';font-weight:700' : '') + '">' + routeName(p.path) + (isF ? ' ★' : '') + '</td><td>' + p.c + '</td><td>' + p.t + '</td><td>' + (lineOn() ? (p.t <= line ? '✓' : '✗') : '') + '</td></tr>';
       });
       root.querySelector('#reg').innerHTML = reg;
-      draw();
+      draw(); api.focus(task);
     }
     render();
   }
@@ -591,6 +591,7 @@
     function eur(c) { return c < 0 ? '−€' + Math.abs(c) : '€' + c; }
     root.innerHTML = '<div class="fig e9-fig" style="min-height:400px"><svg></svg></div><div class="panel"><span class="tag">Model Desk · Shortest path LP</span>' +
       '<h2>' + (cfg.title || 'Route ' + S0 + ' → ' + E0 + ' as a binary LP') + '</h2>' +
+      '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:12px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' +
       Edu.brief('spplp',
         'What is the cheapest way (in €) for Mila to drive from crossing ' + S0 + ' to crossing ' + E0 + ' through the one‑way harbour, where Vane\'s street ' + cfg.neg + ' even pays €2?',
         'Do not search at all: write the route as yes/no decisions x<sub>ij</sub>, one per one‑way street, and demand that every crossing "balances" (streets used out minus streets used in). The LP solver then finds the cheapest balanced choice, negative cost included.',
@@ -602,7 +603,7 @@
         '<li><b>x<sub>ij</sub></b> = 1 if Mila drives street i → j, 0 if she does not. <b>F</b> = total cost of the streets she uses, in €.</li>' +
         '<li><b>Σ<sub>j</sub> x<sub>ij</sub></b> = how many used streets <b>leave</b> crossing i; <b>Σ<sub>j</sub> x<sub>ji</sub></b> = how many used streets <b>enter</b> it.</li>' +
         '<li><b>B(i)</b> = out − in at crossing i: +1 where the trip starts (one street leaves, none enters), −1 where it ends (one enters, none leaves), 0 where Mila only passes through (in = out).</li></ul>') +
-      '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:12px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
+      '</div>';
     var svg = root.querySelector('svg'), fb = root.querySelector('#fb'), task = root.querySelector('#task');
     function arcName(a) { return 'x<sub>' + a[0] + a[1] + '</sub>'; }
     function xOf(a) { return res ? res.x[arcs.indexOf(a)] : 0; }
@@ -709,7 +710,7 @@
           }) + '<button class="btn" id="fin">Continue ▸</button>';
         task.querySelector('#fin').onclick = function () { ro.disconnect(); api.done(); };
       }
-      draw();
+      draw(); api.focus(task);
     }
     function resHTML() {
       return '<p class="mono">status: ' + res.status + ' · F = €' + res.obj + '<br>' + arcs.map(function (a, k) { return '<span style="' + (res.x[k] > 0.5 ? 'color:' + TOM + ';font-weight:700' : 'color:' + SLATE) + '">x' + a[0] + a[1] + '=' + res.x[k] + '</span>'; }).join(' ') + '</p>';

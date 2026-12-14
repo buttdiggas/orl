@@ -135,7 +135,9 @@ if (typeof module !== 'undefined') module.exports = CVRPKit;
       ? UI.brief('cvrp-replan', { q: 'Düsseldorf is gone. Which split of the 7 customers over the 3 trucks, now starting from Bochum, is shortest in km and still keeps every truck ≤ 10 t?', idea: 'A lost depot is a <b>design</b> change. Every route depends on it, so the clusters must be rebuilt, not just re‑driven.', steps: ['Read yesterday\'s clusters driven from Bochum and type their total km.', 'Decide whether that still beats NULLPUNKT\'s 425 km.', 'Re‑cluster until you beat the bid.', 'Sort three decisions into the planning levels.'] })
       : UI.brief('cvrp-plan', { q: 'How do we split 7 deliveries (26 t in all) over 3 trucks of 10 t each, so that the total distance in km is as small as possible and no truck is overloaded?', idea: 'CVRP = clustering + sequencing. The sequencing of one truck is the TSP of Episode 10. The new rule is the load: Σ a<sub>i</sub>·y<sub>ik</sub> ≤ C for every truck k.', steps: ['Check AURA\'s plan truck by truck: load in t, length in km.', 'Write capacity cuts for sets of customers (I show, we do, you do).', 'Build your own split and beat NULLPUNKT\'s bid of 425 km.'] });
     root.innerHTML = '<div class="fig e9-fig" style="min-height:460px"><svg></svg></div><div class="panel"><span class="tag">Field Ops · ' + (replan ? 'Lost depot' : 'Capacitated routing') + '</span>' +
-      '<h2>' + (replan ? 'Re‑plan from Bochum' : 'The dawn run') + '</h2>' + brief +
+      '<h2>' + (replan ? 'Re‑plan from Bochum' : 'The dawn run') + '</h2>' +
+      '<div id="task"></div><div class="fb" id="fb"></div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' + brief +
       UI.howto('cvrp-read', 'How to read this',
         '<div class="mono" style="background:#fff;border:2px solid #1b1b1e;border-radius:6px;padding:6px 10px;font-size:14px;line-height:1.6;margin-bottom:6px">min Σ<sub>k</sub>Σ<sub>i</sub>Σ<sub>j</sub> c<sub>ij</sub>·x<sub>ijk</sub> (km)<br>Σ<sub>k</sub> y<sub>ik</sub> = 1 ∀ customers i<br>Σ<sub>i</sub> a<sub>i</sub>·y<sub>ik</sub> ≤ C ∀ trucks k<br>flow: in = out = y<sub>ik</sub> · short‑cycle cuts per k</div>' +
         '<ul><li><b>a<sub>i</sub></b> = demand of customer i in tonnes (the number in each circle). <b>C</b> = 10 t per truck, <b>k</b> = truck A, B or C.</li>' +
@@ -146,8 +148,7 @@ if (typeof module !== 'undefined') module.exports = CVRPKit;
       UI.howto('cvrp-why', 'Why |S| − ⌈a(S)/C⌉ is safe',
         '<p>Inside S the trucks drive as separate lines. A line through m customers uses m − 1 legs inside S. If S is cut into p lines, x(S) = |S| − p.</p>' +
         '<p>Each line belongs to a different truck visit, and one truck carries at most C. So p ≥ ⌈a(S)/C⌉, and x(S) ≤ |S| − ⌈a(S)/C⌉. If a(S) ≤ C this is ⌈…⌉ = 1: the short‑cycle cut |S| − 1 of Episode 10. The capacity cut is its heavier cousin.</p>', true) +
-      '<div id="task" style="margin-top:12px"></div><div class="fb" id="fb"></div>' +
-      '<div class="row" style="margin-top:12px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
+      '</div>';
     UI.wirePaid(root, api);
     var svg = root.querySelector('svg'), task = root.querySelector('#task'), fb = root.querySelector('#fb');
 
@@ -318,6 +319,7 @@ if (typeof module !== 'undefined') module.exports = CVRPKit;
           '<button class="btn" id="fin">Face the board ▸</button>';
         bind('#fin', function () { ro.disconnect(); api.done(); });
       }
+      api.focus(task);
     }
     var LV = [
       ['Kranich keeps two yards, in Düsseldorf and Bochum, for the next ten years.', 0, 'Design: the structure of the network, valid for years, planned with rough forecasts. Losing a yard hits this level.', 'Yards are built and closed over years, not days. That is the longest‑lived level.'],

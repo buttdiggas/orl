@@ -112,9 +112,9 @@
     document.head.appendChild(s);
   }
 
-  function firstVisit(key) { try { var v = sessionStorage.getItem('seen-' + key); sessionStorage.setItem('seen-' + key, '1'); return !v; } catch (e) { return true; } }
   function det(title, body, open) { return '<details class="loc-d"' + (open ? ' open' : '') + '><summary>' + title + '</summary>' + body + '</details>'; }
   function brief(q, idea, steps, open) { return det('What\'s going on', '<p><b class="k">The question:</b> ' + q + '</p><p><b class="k">The idea:</b> ' + idea + '</p><p><b class="k">What you\'ll do:</b></p><ol>' + steps.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>', open); }
+  function focusOf(api) { return function (el) { if (api.focus) api.focus(el); }; }
   function recap(items) { return '<h3 style="margin:12px 0 4px">Recap</h3><ul class="loc-recap">' + items.map(function (x) { return '<li><b>' + x[0] + ':</b> ' + x[1] + '</li>'; }).join('') + '</ul>'; }
 
   // ---------- the map ----------
@@ -151,7 +151,7 @@
     cfg = cfg || {};
     var D = G.locData[cfg.id || 'spin'], cap = cfg.phase === 'cap' ? (cfg.cap || 3) : 0, nR = D.res.length, nM = D.mk.length;
     var E = enumerate(D, cap), OPT = E.best, BASE = cap ? enumerate(D, 0).best : OPT;
-    var open, asg, manual = 0, phase = 'find', tried = {}, hintN = 0, locked = false;
+    var open, asg, manual = 0, phase = 'find', tried = {}, hintN = 0, locked = false, focus = focusOf(api);
     if (cap) { open = BASE.open.slice(); asg = BASE.asg.slice(); } else { open = D.res.map(function () { return false; }); asg = D.mk.map(function () { return -1; }); }
 
     root.innerHTML = '<div class="fig loc-fig" style="min-height:0;aspect-ratio:640/520;align-self:start;position:sticky;top:12px;background:' + SEA + '"><svg viewBox="0 0 640 520" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of Europe with three candidate resellers and six markets"></svg></div>' +
@@ -159,23 +159,24 @@
       '<h2>' + (cap ? 'Re‑plan under the cap' : 'Open gateways, assign markets') + '</h2>' +
       '<p style="margin:0 0 4px">' + (cap ? 'Your 172 plan gives Kanal Sport all six markets. Vane allows three. Every market still needs exactly one open reseller.' :
         'Click a reseller to open or close it (fee f<sub>i</sub>). Assign every market to an open reseller (cost c<sub>ij</sub>). Find the cheapest plan. All money in <b>k€/year</b> (1000 € per year).') + '</p>' +
+      '<div id="task" style="margin-top:10px"></div><div class="loc-res" id="res"></div><div class="scroll"><table class="tb loc-tb" id="asg"></table></div>' +
+      '<div class="row" style="margin-top:10px"><button class="btn small" id="auto">Assign each market to its cheapest open reseller</button></div>' +
+      '<div class="loc-bars" id="bars"></div><div id="ledger" style="margin-top:8px"></div>' +
+      '<div class="row" id="sendrow" style="margin-top:10px"><button class="btn" id="send">Send the plan to Greta ▸</button></div><div class="fb" id="fb"></div>' +
+      '<div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' +
       (cap ? brief('with no reseller allowed more than ' + cap + ' markets, which resellers should Spin Sports use and who serves which market, at the lowest fees + transport per year?',
         'one reseller can no longer serve all six markets, so a second fee is unavoidable. The cheapest open reseller is no longer automatically the right one: the cap makes the assignment a decision again.',
-        ['Open the resellers you want (at least two).', 'Move markets so no reseller serves more than ' + cap + ' (the <i>n/' + cap + '</i> counter on the map).', 'Compare the pairs and send the cheapest plan.', 'Price the rule: how many k€/year does it cost Spin Sports?'], firstVisit('loc-cap')) :
+        ['Open the resellers you want (at least two).', 'Move markets so no reseller serves more than ' + cap + ' (the <i>n/' + cap + '</i> counter on the map).', 'Compare the pairs and send the cheapest plan.', 'Price the rule: how many k€/year does it cost Spin Sports?'], false) :
        brief('which of the three resellers should Spin Sports use as European gateways, and which reseller serves each of the six markets, so that <b>fees + transport per year</b> is as small as possible?',
         'each reseller we use costs a <b>fixed annual fee</b> (paid once, however many markets it serves). Transport costs depend on which reseller serves which market. More gateways = shorter, cheaper lines but more fees. Once the open set is fixed, every market simply goes to its cheapest open reseller, so only 2³ − 1 = 7 open sets need checking.',
-        ['Open a reseller (click its button or its warehouse on the map).', 'Assign markets to open resellers: click a cost in the table or a market circle on the map.', 'Watch the cost bars and the list of plans checked; try the open sets.', 'Send the cheapest plan to Greta.'], firstVisit('loc-base'))) +
+        ['Open a reseller (click its button or its warehouse on the map).', 'Assign markets to open resellers: click a cost in the table or a market circle on the map.', 'Watch the cost bars and the list of plans checked; try the open sets.', 'Send the cheapest plan to Greta.'], false)) +
       det('How to read the map, table and bars', '<ul>' +
         '<li><b>Fee f<sub>i</sub></b> (e.g. Kanal Sport 90) = annual fixed cost of using that reseller: 90 k€ = 90 000 € per year, paid as soon as it serves at least one market.</li>' +
         '<li><b>Transport c<sub>ij</sub></b> = annual cost of moving market j\'s <i>whole</i> yearly shipment from reseller i, in k€/year. A lump sum per connection, not per ball.</li>' +
         '<li><b>Map:</b> warehouse icon = candidate reseller (yellow = open, grey = closed). Circle = market (dashed red = nobody serves it yet). A line = "this reseller serves this market"; the number on it is c<sub>ij</sub>.</li>' +
         '<li><b>Table:</b> one row per market j, one column per reseller i; each number is c<sub>ij</sub> in k€/year. Highlighted = the chosen reseller for that market. Greyed out = reseller closed.</li>' +
         '<li><b>Bars:</b> <i>Fixed</i> = sum of the fees of open resellers (one block each). <i>Transport</i> = sum of the chosen c<sub>ij</sub> (one block per market). <i>Total</i> = Fixed + Transport = the objective. The number at the right end is the sum in k€/year.</li>' +
-        '<li><b>Plans checked</b> = the best total you found for each open set, cheapest first.</li></ul>', firstVisit('loc-read')) +
-      '<div class="loc-res" id="res"></div><div class="scroll"><table class="tb loc-tb" id="asg"></table></div>' +
-      '<div class="row" style="margin-top:10px"><button class="btn small" id="auto">Assign each market to its cheapest open reseller</button></div>' +
-      '<div class="loc-bars" id="bars"></div><div id="ledger" style="margin-top:8px"></div><div id="task" style="margin-top:10px"></div><div class="fb" id="fb"></div>' +
-      '<div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
+        '<li><b>Plans checked</b> = the best total you found for each open set, cheapest first.</li></ul>', false) + '</div>';
     var svg = root.querySelector('svg'), fb = root.querySelector('#fb'), task = root.querySelector('#task');
 
     function plan() { return costOf(D, open, asg, cap); }
@@ -267,9 +268,12 @@
 
     function setTask() {
       if (phase === 'find') {
-        task.innerHTML = '<button class="btn" id="send">Send the plan to Greta ▸</button>';
-        task.querySelector('#send').onclick = submit;
-      } else if (phase === 'aha') {
+        root.querySelector('#send').onclick = submit;
+        return;
+      }
+      // after the plan is sent: next question and its feedback go to the top, the send row goes away
+      root.querySelector('#sendrow').hidden = true; task.insertAdjacentElement('afterend', fb);
+      if (phase === 'aha') {
         task.innerHTML = '<div class="panel dark" style="box-shadow:none;padding:12px"><p style="margin:0 0 8px"><b>AURA:</b> "OPEN ALL THREE RESELLERS. TRANSPORT ONLY ' + allThree().trans + '. CONFIDENCE 109 %."</p>' +
           '<button class="btn small dark" id="aura">Put AURA\'s plan on the map</button></div><div id="q"></div>';
         task.querySelector('#aura').onclick = function () {
@@ -282,7 +286,7 @@
         task.querySelector('#prc').onclick = function () {
           var v = +String(inp.value).replace(/[^0-9.\-]/g, ''), want = OPT.total - BASE.total;
           if (v !== want) { api.mistake(); return api.fb(fb, 'Not quite. Compare the new optimum (' + OPT.total + ') with the optimum without the rule.', 'bad'); }
-          var moved = [];
+          inp.disabled = this.disabled = true; var moved = [];
           D.mk.forEach(function (m, j) { if (OPT.asg[j] !== BASE.asg[j]) moved.push(m.id + ' → ' + D.res[OPT.asg[j]].name); });
           api.fb(fb, 'Exactly: ' + OPT.total + ' − ' + BASE.total + ' = <b>' + want + '</b> k€ a year. The cap forces a second gateway (fees ' + BASE.fixed + ' → ' + OPT.fixed + ') and moves markets: ' + moved.join(', ') + '. A capacity can flip the open/close decision.', 'good');
           phase = 'done'; finishBtn(recap([
@@ -292,6 +296,7 @@
             ['Classic pitfall', '"each market to its cheapest open reseller" is only valid without capacities. Under a cap, the assignment must be optimised too.']]));
         };
       }
+      focus(task);
     }
     function allThree() { var o = D.res.map(function () { return true; }); return costOf(D, o, cheapest(D, o), 0); }
     function ask(btn) {
@@ -305,6 +310,7 @@
       ];
       var q = task.querySelector('#q');
       q.innerHTML = '<p style="margin-top:10px"><b>Why is AURA\'s plan (' + A.total + ') worse than yours (' + OPT.total + ')?</b></p><div class="opts">' + opts.map(function (o, k) { return '<button class="opt" data-k="' + k + '">' + o[0] + '</button>'; }).join('') + '</div>';
+      focus(q);
       q.querySelectorAll('[data-k]').forEach(function (b) {
         b.onclick = function () {
           var o = opts[+b.dataset.k];
@@ -319,10 +325,10 @@
       });
     }
     function finishBtn(rc) {
-      if (rc) { var r0 = document.createElement('div'); r0.innerHTML = rc; task.appendChild(r0); }
+      var w = document.createElement('div'); w.innerHTML = rc || ''; fb.insertAdjacentElement('afterend', w); // recap below the feedback
       var d = document.createElement('div'); d.className = 'row'; d.style.marginTop = '10px';
-      d.innerHTML = '<button class="btn" id="nx">Continue ▸</button>'; task.appendChild(d);
-      d.querySelector('#nx').onclick = api.done;
+      d.innerHTML = '<button class="btn" id="nx">Continue ▸</button>'; w.appendChild(d);
+      d.querySelector('#nx').onclick = api.done; focus(d);
     }
     function submit() {
       var r = plan(), names = function (js) { return js.map(function (j) { return D.mk[j].id; }).join(', '); };
@@ -366,22 +372,23 @@
 
     var r0 = D.f.map(function () { return null; }), B0 = uBreak(D, r0), K0 = uK(D, r0), c1 = r0.slice(), o1 = r0.slice(); c1[0] = 0; o1[0] = 1;
     var B1 = uBreak(D, c1), moved = B0.cols.filter(function (cb, j) { return B1.cols[j][1] !== cb[1]; }).map(function (cb) { var j = cb[0], to = B1.cols[j][1]; return D.cols[j] + ' ' + D.c[cb[1]][j] + ' → ' + D.c[to][j] + ' (' + D.rows[to] + ', +' + (D.c[to][j] - D.c[cb[1]][j]) + ')'; });
-    var firstU = firstVisit('uwlp');
     root.innerHTML = '<div class="fig" style="min-height:480px"><svg role="img" aria-label="Branch and bound tree: box label = decisions on y1 to y5, K = lower bound"></svg></div><div class="panel"><span class="tag red">Field Ops · Vane\'s global bid</span><h2>Sol Petro: beat the bid</h2>' +
+      '<p class="mono" id="ub"></p><div id="task"></div><div class="fb" id="fb"></div>' +
+      '<div class="scroll"><table class="tb" id="tbl"></table></div>' +
+      '<p class="mono" style="margin:8px 0 0;font-size:14px">K = Σ f<sub>i</sub> (opened) + Σ<sub>j</sub> min c<sub>ij</sub> over regions not closed · decide y1…y5 in order · best‑first</p>' +
+      '<div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' +
       brief('in which of the five regions should Sol Petro run a plant, and which plant supplies each of the five markets, so that <b>plant fees + supply costs per year</b> (in 1000 $) is smallest? Vane bids ' + uK(D, [0, 0, 0, 0, 1]) + ' with one plant in Africa.',
         'branch &amp; bound. Decide y1, y2, … one region at a time (1 = open, 0 = closed). For every node compute a cheap <b>lower bound K</b>: no plan below that node can cost less. Once we hold a complete plan (upper bound), every node with K ≥ that plan is cut off unseen.',
-        ['Type K for each new node (the hint shows the pieces).', 'Pick the open node with the <b>smallest K</b> and branch on the next region (best‑first).', 'Prune nodes whose K ≥ the upper bound.', 'Stop when no open node is left: the best complete plan is optimal.'], firstU) +
+        ['Type K for each new node (the hint shows the pieces).', 'Pick the open node with the <b>smallest K</b> and branch on the next region (best‑first).', 'Prune nodes whose K ≥ the upper bound.', 'Stop when no open node is left: the best complete plan is optimal.'], false) +
       det('How the bound K works (with the numbers)', '<p><b>K = fees of the regions already opened + for every market, its cheapest region that is not closed.</b></p>' +
         '<p><b>Root (nothing decided):</b> every market may still use its cheapest region, the column minima: ' + B0.cols.map(function (cb) { return D.c[cb[1]][cb[0]] + ' (' + D.cols[cb[0]] + '←' + D.rows[cb[1]] + ')'; }).join(' + ') + ' = <b>' + K0 + '</b>. No fees yet: no region is forced open.</p>' +
         '<p><b>Open a region (y = 1):</b> no market loses an option; only its fee is added. K(' + uLabel(o1) + ') = ' + K0 + ' + ' + D.f[0] + ' = <b>' + uK(D, o1) + '</b>.</p>' +
         '<p><b>Close a region (y = 0):</b> markets whose minimum sat in that row move to their next cheapest region: ' + (moved.join(', ') || 'none') + '. K(' + uLabel(c1) + ') = <b>' + uK(D, c1) + '</b>.</p>' +
-        '<p><b>Why it is a lower bound:</b> it ignores the fees of undecided regions and lets every market use its best remaining option at once. Any real plan below the node pays at least that much. When all y are fixed, K is the plan\'s true cost.</p>', firstU) +
+        '<p><b>Why it is a lower bound:</b> it ignores the fees of undecided regions and lets every market use its best remaining option at once. Any real plan below the node pays at least that much. When all y are fixed, K is the plan\'s true cost.</p>', false) +
       det('How to read the table and the tree', '<ul><li><b>Table:</b> rows = supply regions i (candidate plants), columns = markets j. c<sub>ij</sub> = annual cost of supplying market j from region i (unit cost × demand), in 1000 $/year. f<sub>i</sub> = annual plant fee. Yellow row = opened at the current node, struck through = closed.</li>' +
         '<li><b>Node label</b>, e.g. 01---: digit k is the decision on y<sub>k</sub> (1 open, 0 closed, - undecided). The edge text y1=0 is the branch taken; * = forced (the last region must open).</li>' +
-        '<li><b>Colours:</b> dashed = K still to compute, white = open node, grey = branched, red ✂ = pruned or worse, mustard = best complete plan (the upper bound).</li></ul>', firstU) +
-      '<div class="scroll"><table class="tb" id="tbl"></table></div>' +
-      '<p class="mono" style="margin:8px 0 0;font-size:14px">K = Σ f<sub>i</sub> (opened) + Σ<sub>j</sub> min c<sub>ij</sub> over regions not closed · decide y1…y5 in order · best‑first</p>' +
-      '<p class="mono" id="ub"></p><div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
+        '<li><b>Colours:</b> dashed = K still to compute, white = open node, grey = branched, red ✂ = pruned or worse, mustard = best complete plan (the upper bound).</li></ul>', false) +
+      '</div>';
     var svg = root.querySelector('svg'), task = root.querySelector('#task'), fb = root.querySelector('#fb');
 
     function focusNode() { var p = nodes.filter(function (nd) { return nd.status === 'pending'; })[0]; return p || (sel >= 0 ? nodes[sel] : null); }
@@ -454,7 +461,7 @@
           '<button class="btn" id="nx">Send the counter‑offer ▸</button>';
         task.querySelector('#nx').onclick = function () { if (ro) ro.disconnect(); api.done(); };
       }
-      draw();
+      draw(); if (api.focus) api.focus(task.querySelector('#nx') || task);
     }
     function check(i, raw) {
       var nd = nodes[i], v = +String(raw).replace(/[^0-9]/g, '');

@@ -118,6 +118,7 @@
       '.tf .bps{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.tf .bps .btn{min-height:38px;font-size:15px;padding:2px 10px}.tf .bps .btn.on{background:#1d4e5a;color:#fff}' +
       '.tf .ycls{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.tf .ycls .btn{font-size:15px;min-height:38px;padding:2px 10px}.tf .ycls .btn.on{background:#1d4e5a;color:#fff}' +
       '.tf .mono{font-family:"IBM Plex Mono",monospace}.tf .calc{font-family:"IBM Plex Mono",monospace;font-size:15px;background:#fff;border:2px solid #1b1b1e;border-radius:6px;padding:6px 8px;margin:6px 0;overflow-x:auto}' +
+      '@media(min-width:761px){.tf #ctitle{font-size:24px}.tf #ch svg{max-height:max(230px,calc(100vh - 410px));width:auto!important;max-width:100%;margin:0 auto}}' + // chart + table on one screen
       '@media(max-width:480px){.tf table.tb{font-size:12px}.tf table.tb td,.tf table.tb th{padding:3px 3px}}';
     document.head.appendChild(st);
   }
@@ -142,8 +143,8 @@
     root.innerHTML = '<div class="panel tf" style="align-self:start"><span class="tag">' + (cfg.tag || 'Freight exchange · tariff sheet') + '</span><h2 id="ctitle"></h2><div id="ch"></div>' +
       '<div class="cx-legend" id="leg"></div><div class="scroll" id="tbl"></div>' + UI.howto('tariff-' + kind, 'How to read this chart', howtos[kind], true) + '</div>' +
       '<div class="panel tf" style="align-self:start"><span class="tag">Field Ops · ' + (kind === 'sos1' ? 'Trucks & S1 classes' : kind === 'sos2' ? 'S2 interpolation' : 'S1 + big‑M') + '</span><h2>' + (cfg.title || 'Tariffs') + '</h2>' +
-      UI.brief('tariff-' + kind + (cfg.trap ? '-trap' : ''), briefs[kind], true) +
-      '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
+      '<div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' +
+      UI.brief('tariff-' + kind + (cfg.trap ? '-trap' : ''), briefs[kind], true) + '</div>';
     UI.wirePaid(root, api);
     var ch = root.querySelector('#ch'), task = root.querySelector('#task'), fb = root.querySelector('#fb'), tbl = root.querySelector('#tbl'), leg = root.querySelector('#leg'), ctitle = root.querySelector('#ctitle');
     root.querySelector('#hint').onclick = function () { if (!hintText) return api.fb(fb, 'No hint needed here: read the narration and press the button.', ''); api.hint(); api.fb(fb, '<b>Hint:</b> ' + hintText, ''); };
@@ -413,10 +414,10 @@
       hintText = '';
       var html = '', N = cfg.net;
       if (N) html += '<div class="calc">' + N.html + '</div>';
-      task.innerHTML = html + Content.ui.recap(cfg.recap) + '<button class="btn" id="fin">' + (cfg.finBtn || 'Continue ▸') + '</button>';
+      task.innerHTML = html + '<button class="btn" id="fin">' + (cfg.finBtn || 'Continue ▸') + '</button>' + Content.ui.recap(cfg.recap);
       task.querySelector('#fin').onclick = api.done;
     }
-    function render() { if (kind === 'sos1') renderSos1(); else if (kind === 'degressive') renderDeg(); else renderSos2(); }
+    function render() { if (kind === 'sos1') renderSos1(); else if (kind === 'degressive') renderDeg(); else renderSos2(); if (api.focus) api.focus(task.querySelector('input,button') || task); }
     render();
   };
   G.modes.tariff.core = core;

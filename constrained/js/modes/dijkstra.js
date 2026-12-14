@@ -30,6 +30,7 @@ G.modes.dijkstra = function (root, cfg, api) {
   root.innerHTML = '<div class="fig" id="dg" style="display:flex;flex-direction:column;min-height:clamp(480px,66vw,700px)"><svg style="position:relative;inset:auto;flex:1 1 auto;width:100%;min-height:380px"></svg>' + legend + '</div>' +
     '<div class="panel"><span class="tag">Field Ops · Dijkstra</span>' +
     '<h2>Route the insulin: ' + nm(S) + ' → ' + nm(T) + '</h2>' +
+    '<div id="task"></div><div class="fb" id="fb"></div>' +
     UI.brief('dijkstra', {
       q: 'What is the shortest road route, in ' + KM + ', from ' + SN + ' (' + S + ') to ' + TN + ' (' + T + ')?',
       idea: 'Grow certainty outwards from ' + SN + '. The crossing with the smallest temporary distance can never be reached more cheaply (no road has negative length), so its distance is final. Then use it to improve its neighbours.',
@@ -38,7 +39,6 @@ G.modes.dijkstra = function (root, cfg, api) {
         'Shorter than its label? Update and write <b>!</b>. Not shorter? Keep and write <b>|</b>.',
         'When all crossings are permanent, follow the brackets back from ' + T + ' to read the route.']
     }, true) +
-    '<div id="task"></div><div class="fb" id="fb"></div>' +
     '<h3 style="margin-top:14px">Label table</h3>' +
     UI.howto('dijkstra-table', 'How to read the label table', '<ul>' +
       '<li><b>Each row = one iteration</b>: fix one crossing (column "fixed"), check its neighbours, then write down every label.</li>' +
@@ -171,7 +171,7 @@ G.modes.dijkstra = function (root, cfg, api) {
     } else {
       var path = trace.slice().reverse(), parts = [];
       for (var i = 0; i + 1 < path.length; i++) parts.push(cost(path[i], path[i + 1]));
-      task.innerHTML = '<p class="mono" style="font-size:18px;margin-bottom:4px">' + path.join(' → ') + ' = ' + parts.join(' + ') + ' = ' + km(L[T]) + '</p>' +
+      task.innerHTML = '<p class="mono" style="font-size:18px;margin-bottom:4px">' + path.join(' → ') + ' = ' + parts.join(' + ') + ' = ' + km(L[T]) + '</p><button class="btn" id="fin">Dispatch the courier ▸</button>' +
         UI.recap({
           title: 'Recap: Dijkstra',
           computed: 'The shortest route from ' + nm(S) + ' to ' + nm(T) + ' is <b>' + km(L[T]) + '</b>, via ' + path.slice(1, -1).map(nm).join(', ') + '. ' + (cfg.note || '') +
@@ -179,10 +179,11 @@ G.modes.dijkstra = function (root, cfg, api) {
           why: 'When a crossing has the smallest temporary label, every other way to it passes through a crossing that is already at least that far, and roads never have negative length. So nothing can undercut it: the label is final.',
           drill: '<b>Practice task</b>: Dijkstra by hand on a one‑way digraph (nodes 1–6, start 1). Fill the table "Iteration | *Node | 1 … 6" with value(pred), then give the distances and the shortest paths.',
           pit: 'Negative arcs break Dijkstra: a "permanent" label could later be undercut. Also: on one‑way arcs only scan in the arrow\'s direction, and an equally long route is <b>not</b> an update (|).'
-        }) + '<button class="btn" id="fin">Dispatch the courier ▸</button>';
+        });
       task.querySelector('#fin').onclick = function () { ro.disconnect(); api.done(); };
     }
     draw(); table();
+    if (api.focus) api.focus(task.querySelector('input,button') || task);
   }
 
   function click(v) {

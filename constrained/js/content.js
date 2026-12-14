@@ -38,14 +38,14 @@ var Content = (function () {
     // o = { q, idea, steps[] }; collapsible, open on the first visit of `key` in this session
     function brief(key, o, priced) {
       style();
-      var open = !priced && !seen['b:' + key]; seen['b:' + key] = true;
+      var open = false; seen['b:' + key] = true; // folded: the current step comes first (UX pass)
       return '<details class="cx-d cx-brief' + (priced ? ' cx-paid' + (paid['b:' + key] ? ' is-paid' : '') : '') + '" data-pk="b:' + key + '"' + (open ? ' open' : '') + ' style="border-style:solid"><summary>What\'s going on' + priceTag('b:' + key, priced) + '</summary>' +
         '<p><b>The question:</b> ' + o.q + '</p><p><b>The idea:</b> ' + o.idea + '</p><div><b>What you\'ll do:</b><ol>' +
         o.steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol></div></details>';
     }
     function howto(key, title, html, priced) {
       style();
-      var open = !priced && !seen['h:' + key]; seen['h:' + key] = true;
+      var open = false; seen['h:' + key] = true;
       return '<details class="cx-d' + (priced ? ' cx-paid' + (paid['h:' + key] ? ' is-paid' : '') : '') + '" data-pk="h:' + key + '"' + (open ? ' open' : '') + '><summary>' + title + priceTag('h:' + key, priced) + '</summary>' + html + '</details>';
     }
     var PRICE = 40;

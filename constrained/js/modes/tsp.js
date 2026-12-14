@@ -137,6 +137,11 @@ if (typeof module !== 'undefined') module.exports = TSPKit;
     function nmS(Sx) { return Sx.map(function (v) { return K.names[v] + ' (' + v + ')'; }).join(', '); }
     root.innerHTML = '<div class="fig e9-fig" style="min-height:480px"><svg></svg></div><div class="panel"><span class="tag">Field Ops · Short‑cycle prevention</span>' +
       '<h2>Six little loops</h2>' +
+      '<div id="task"></div><div class="fb" id="fb"></div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div>' +
+      '<div class="mono" style="background:#fff;border:2px solid #1b1b1e;border-radius:6px;padding:8px 10px;font-size:14px;line-height:1.6;margin-top:12px">min Z = Σ<sub>i</sub>Σ<sub>j</sub> d(i;j)·x<sub>ij</sub> &nbsp;(km)<br>R1 arrive once · R2 leave once<br><span id="cuts" style="color:#d2452f"></span>x<sub>ij</sub> ∈ {0,1}</div>' +
+      '<h3 style="margin-top:12px">AURA\'s value Z per solve (km)</h3><svg id="meter" viewBox="0 0 380 140" style="width:100%;height:auto;display:block;background:#fffdf7;border:2px solid #1b1b1e;border-radius:6px" role="img" aria-label="Objective after each solve"></svg>' +
+      E.howto('tsp-meter', 'the km meter', '<p>Each dot is one solve by AURA: its value Z in km, first with R1 + R2 only, then after each cut. A cut only removes options, so Z can only stay or rise. Every value with more than one loop is a <b>lower bound</b>: no real round trip can be shorter. The yellow dot is the first plan with a single loop, the true optimum.</p>') +
       E.brief('tsp-subtour',
         'What is the shortest single round trip (in km) that starts at our Düsseldorf depot, visits all 11 customer cities exactly once and comes back?',
         'AURA solves the model with only R1 and R2. Its answer splits into little loops. For each loop without the depot we add one cut that forbids exactly that loop (but no real tour) and let AURA re‑solve, until one loop is left.',
@@ -149,11 +154,7 @@ if (typeof module !== 'undefined') module.exports = TSPKit;
         '<li><b>R1</b> in plain words: every city is <b>entered</b> exactly once. <b>R2</b>: every city is <b>left</b> exactly once.</li></ul>' +
         '<p><b>Why six 2‑city loops pass R1 and R2:</b> Düsseldorf → Wuppertal → Düsseldorf enters and leaves each of the two cities exactly once. Do that for six pairs and all 12 cities are satisfied, yet five of the trips never see the depot. Total: 2·(33 + 27 + 17 + 11 + 25 + 18) = 262 km. Nothing in R1/R2 says "one connected trip"; that is R3\'s job.</p>' +
         '<p><b>Map:</b> a tag <span class="e9-key">17 ×2</span> = 17 km, driven there and back. Tomato = loop without the depot (a short cycle); mustard = the loop through the depot.</p>') +
-      '<div class="mono" style="background:#fff;border:2px solid #1b1b1e;border-radius:6px;padding:8px 10px;font-size:14px;line-height:1.6">min Z = Σ<sub>i</sub>Σ<sub>j</sub> d(i;j)·x<sub>ij</sub> &nbsp;(km)<br>R1 arrive once · R2 leave once<br><span id="cuts" style="color:#d2452f"></span>x<sub>ij</sub> ∈ {0,1}</div>' +
-      '<h3 style="margin-top:12px">AURA\'s value Z per solve (km)</h3><svg id="meter" viewBox="0 0 380 140" style="width:100%;height:auto;display:block;background:#fffdf7;border:2px solid #1b1b1e;border-radius:6px" role="img" aria-label="Objective after each solve"></svg>' +
-      E.howto('tsp-meter', 'the km meter', '<p>Each dot is one solve by AURA: its value Z in km, first with R1 + R2 only, then after each cut. A cut only removes options, so Z can only stay or rise. Every value with more than one loop is a <b>lower bound</b>: no real round trip can be shorter. The yellow dot is the first plan with a single loop, the true optimum.</p>') +
-      '<div id="task" style="margin-top:12px"></div><div class="fb" id="fb"></div>' +
-      '<div class="row" style="margin-top:12px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>';
+      '</div>';
     var svg = root.querySelector('svg'), task = root.querySelector('#task'), fb = root.querySelector('#fb');
 
     function draw() {
@@ -262,6 +263,7 @@ if (typeof module !== 'undefined') module.exports = TSPKit;
           }) + '<button class="btn" id="fin">Close the dossier ▸</button>';
         task.querySelector('#fin').onclick = function () { ro.disconnect(); api.done(); };
       }
+      api.focus(task);
     }
     var MTZQ = [
       { q: 'Our instance has |Λ| = 12 cities. The row for arc (i;j) reads w<sub>i</sub> − w<sub>j</sub> + 11·x<sub>ij</sub> ≤ ?', o: [['10', 1, 'Right: |Λ| − 2 = 12 − 2 = 10.'], ['11', 0, 'That is |Λ| − 1, the coefficient of x<sub>ij</sub>. The right‑hand side is |Λ| − 2.'], ['12', 0, '|Λ| itself is too loose. The right‑hand side is |Λ| − 2 = 10.'], ['1', 0, 'No: check the standard form, the right‑hand side is |Λ| − 2.']] },
@@ -334,12 +336,13 @@ if (typeof module !== 'undefined') module.exports = TSPKit;
   G.modes.tourbuild = function (root, cfg, api) {
     var tour = [0], mv = null, shown = '';
     root.innerHTML = '<div class="fig e9-fig" style="min-height:480px"><svg></svg></div><div class="panel"><span class="tag teal">Bonus · Outlook beyond the model</span>' +
-      '<h2>Plan it with a pencil</h2>' + window.EduKit9.brief('tsp-build', 'Can you find a short round trip (in km) by hand, and how close to the proven 314 km do you get?', 'Pick the next city one at a time. Each click adds the road distance in km from the last city; the trip closes back at the depot by itself.', ['Start in Düsseldorf (0) and click the cities in the order the truck should visit them.', 'Read the running total in km under the title.', 'Compare with the optimum 314 km; optionally try the nearest‑neighbour rule and a 2‑opt move.']) +
-      '<p class="muted" style="font-size:14px">Nearest neighbour and 2‑opt are <b>not part of the exact method</b>. They are a preview of heuristics; exercises want the model.</p>' +
+      '<h2>Plan it with a pencil</h2>' +
+      '<p style="margin:4px 0 6px">Click the cities on the map in visiting order, starting after Düsseldorf (0). The trip closes back at the depot by itself.</p>' +
       '<p class="mono" id="seq"></p><div class="fb" id="fb"></div>' +
       '<div class="row" style="margin-top:12px"><button class="btn small ghost" id="undo">Undo</button><button class="btn small ghost" id="reset">Reset</button>' +
       '<button class="btn small dark" id="nn">Nearest neighbour (outlook)</button><button class="btn small dark" id="opt">2‑opt hint (outlook)</button></div>' +
-      '<div class="row" style="margin-top:14px"><button class="btn" id="fin" disabled>File the bonus ▸</button></div></div>';
+      '<div class="row" style="margin-top:14px"><button class="btn" id="fin" disabled>File the bonus ▸</button></div>' + window.EduKit9.brief('tsp-build', 'Can you find a short round trip (in km) by hand, and how close to the proven 314 km do you get?', 'Pick the next city one at a time. Each click adds the road distance in km from the last city; the trip closes back at the depot by itself.', ['Start in Düsseldorf (0) and click the cities in the order the truck should visit them.', 'Read the running total in km under the title.', 'Compare with the optimum 314 km; optionally try the nearest‑neighbour rule and a 2‑opt move.']) +
+      '<p class="muted" style="font-size:14px">Nearest neighbour and 2‑opt are <b>not part of the exact method</b>. They are a preview of heuristics; exercises want the model.</p></div>';
     var svg = root.querySelector('svg'), fb = root.querySelector('#fb');
     function complete() { return tour.length === K.n; }
     function draw() {

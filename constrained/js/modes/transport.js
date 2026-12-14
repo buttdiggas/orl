@@ -1,13 +1,12 @@
 /* Field Ops: Hitchcock transport problem: balance → North-West-Corner → MODI (u, v, f, zig-zag path, Δ).
    Story units: crates of bread; c = € per crate; a = crates a bakery can bake per morning; d = crates a café ordered.
-   Teaching flow: brief + "how to read" (open on first visit), I do → we do → you do for NWC, potentials and f. */
+   Teaching flow: brief + "how to read" (folded, below the tableau), I do → we do → you do for NWC, potentials and f. */
 G.modes.transport = function (root, cfg, api) {
   var sup = cfg.sup.slice(), dem = cfg.dem.slice(), c = cfg.c.map(function (r) { return r.slice(); }), rows = cfg.rows.slice(), cols = cfg.cols.slice();
   var m = sup.length, n, X = null, basic = null, phase = 'balance', ptr = [0, 0], remS, remD, u = [], v = [], ent = null, path = [], sel = {}, iter = 0, lastCost = null;
   var tS = sup.reduce(function (a, b) { return a + b; }, 0), tD = dem.reduce(function (a, b) { return a + b; }, 0);
   var allocs = 0, order = [], potStep = 0, known = null, evalStep = 0, fDemo = null, fGuide = null, shownF = {}, lastF = 0, lastD = 0, history = [], prevCost = null, degenSteps = 0;
-  var first = (function () { try { var s = sessionStorage.getItem('seen-transport'); sessionStorage.setItem('seen-transport', '1'); return !s; } catch (e) { return true; } })();
-  var op = first ? ' open' : '';
+  var op = ''; // all explanations folded: the current step comes first (UX pass)
   // cfg.start (given start plan, skips balance + NWC), cfg.scaffold ('we' | 'you': less worked help), cfg.title/brief/howto/cost0/recap (text overrides). Unset = Episode 4.
   var doN = cfg.scaffold === 'we' ? 0 : cfg.scaffold === 'you' ? -1 : 2, fixN = false, R0 = cfg.recap || {};
 
@@ -21,21 +20,20 @@ G.modes.transport = function (root, cfg, api) {
       '.tp .say{background:#fff;border:2px dashed #1b1b1e;border-radius:6px;padding:8px 10px;margin:8px 0}.tp .say .who{font-family:Oswald,sans-serif;font-size:13px;letter-spacing:1px;color:#1d4e5a}' +
       '.tp .stage-lbl{display:inline-block;font:12px Oswald,sans-serif;letter-spacing:1px;padding:1px 8px;border-radius:10px;background:#1d4e5a;color:#fff;margin-right:6px}' +
       '.tp table.tb th small{font-weight:400;font-size:12px;color:#40525a}.tp .recap li{margin:6px 0}' +
-      '@media(min-width:761px){.tp-task{grid-row:span 2;align-self:start}}@media(max-width:480px){.tp .cell{min-width:50px;height:54px;font-size:15px}.tp table.tb th,.tp table.tb td{padding:4px 4px}.tp input.num{width:4.2em}}';
+      '@media(min-width:761px){.tp-task{grid-row:span 2;align-self:start}.tp table.tb td.cell{width:100px}.tp table.tb tr>th:first-child{width:118px}}@media(max-width:480px){.tp-legend .sw{width:36px;height:28px;line-height:24px;font-size:13px}.tp .cell{min-width:50px;height:54px;font-size:15px}.tp table.tb th,.tp table.tb td{padding:4px 4px}.tp input.num{width:4.2em}}';
     document.head.appendChild(st);
   }
 
   root.innerHTML = '<div class="panel tp"><span class="tag">Field Ops · Transport tableau</span><h2>' + (cfg.title || 'Brotzeit bakeries: ovens → cafés') + '</h2>' +
-    '<details class="brief"' + op + '><summary>What\'s going on</summary>' + (cfg.brief || (
-    '<p><b class="k">The question:</b> every morning three bakeries (A1–A3) bake bread and three cafés (N1–N3) have ordered crates. Which bakery sends how many crates to which café, so that every café gets its order and the delivery bill (in €) is as small as possible?</p>' +
-    '<p><b class="k">The idea:</b> first build any legal plan quickly (North‑West‑Corner). Then MODI gives every bakery and café a "hidden price"; these reveal which unused route would save money. Shift crates onto it, repeat until no route saves anything.</p>' +
-    '<p><b class="k">What you\'ll do:</b></p><ol><li>Balance supply and demand with a dummy café.</li><li>Build a start plan with the NWC rule and price it (€).</li><li>Compute hidden prices u, v and the saving f of every unused route.</li><li>Shift Δ crates around a zig‑zag loop. Repeat until no f &gt; 0.</li></ol>')) + '</details>' +
     '<div class="scroll"><table class="tb" id="tb"></table></div>' +
     '<div class="tp-legend" aria-label="Legend"><span><span class="sw b">10<i>2</i></span>small number = € per crate on that route (c<sub>ij</sub>); big number = crates shipped (x<sub>ij</sub>); yellow = route used in the plan (basic)</span>' +
     '<span><span class="sw"><i>4</i><em>f=2</em></span>f = € saved per crate if this unused route is used</span>' +
     '<span><span class="sw p"></span>+Δ crates</span><span><span class="sw mi"></span>−Δ crates</span></div>' +
     '</div><div class="panel tp tp-task"><div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>' +
-    '<div class="panel tp" style="align-self:start"><details' + op + '><summary>How to read this tableau</summary><ul>' + (cfg.howto || (
+    '<div class="panel tp" style="align-self:start">' + '<details class="brief"' + op + '><summary>What\'s going on</summary>' + (cfg.brief || (
+    '<p><b class="k">The question:</b> every morning three bakeries (A1–A3) bake bread and three cafés (N1–N3) have ordered crates. Which bakery sends how many crates to which café, so that every café gets its order and the delivery bill (in €) is as small as possible?</p>' +
+    '<p><b class="k">The idea:</b> first build any legal plan quickly (North‑West‑Corner). Then MODI gives every bakery and café a "hidden price"; these reveal which unused route would save money. Shift crates onto it, repeat until no route saves anything.</p>' +
+    '<p><b class="k">What you\'ll do:</b></p><ol><li>Balance supply and demand with a dummy café.</li><li>Build a start plan with the NWC rule and price it (€).</li><li>Compute hidden prices u, v and the saving f of every unused route.</li><li>Shift Δ crates around a zig‑zag loop. Repeat until no f &gt; 0.</li></ol>')) + '</details>' + '<details' + op + '><summary>How to read this tableau</summary><ul>' + (cfg.howto || (
     '<li><b>Rows A1–A3</b> = bakeries (Altona, Barmbek, Harburg). <b>a</b> = crates that bakery can bake per morning (supply).</li>' +
     '<li><b>Columns N1–N3</b> = cafés. <b>d</b> = crates that café ordered (demand). <b>N4*</b> = dummy café (added in step 1).</li>' +
     '<li><b>Cell</b> = route bakery → café. Small grey number top‑right = cost in € per crate. Big number = crates shipped on that route.</li>' +
@@ -78,7 +76,7 @@ G.modes.transport = function (root, cfg, api) {
   }
   function potCell(kind, k) {
     var name = kind + sub(k), val = known && known[kind][k] !== undefined ? known[kind][k] : (kind === 'v' && k === 0 ? 0 : null);
-    return '<br><label style="font-weight:400">' + name + ' <input class="num" data-' + kind + '="' + k + '" aria-label="' + name + '" value="' + (val !== null ? val : '') + '"' + (val !== null ? ' readonly style="width:4em;background:#eee"' : ' style="width:4em"') + '></label>';
+    return '<br><label style="font-weight:400">' + name + ' <input class="num" data-' + kind + '="' + k + '" aria-label="' + name + '" value="' + (val !== null ? val : '') + '"' + (val !== null ? ' readonly style="width:3.2em;background:#eee"' : ' style="width:3.2em"') + '></label>';
   }
   function table() {
     var showUV = u.length && phase !== 'nwc' && phase !== 'cost0' && phase !== 'pot';
@@ -115,8 +113,8 @@ G.modes.transport = function (root, cfg, api) {
       n = dem.length;
       task.innerHTML = '<h3>Step 1 · Balance the market</h3>' +
         '<p>The bakeries can bake Σa = 40 + 90 + 50 = <b>' + tS + ' crates</b> per morning. The cafés ordered Σd = 10 + 50 + 70 = <b>' + tD + ' crates</b>.</p>' +
-        '<details' + op + '><summary>Why a dummy café?</summary><p>The tableau method only works when supply = demand. So we invent a café <b>N4*</b> that takes the crates nobody ordered. Shipping to it costs <b>0 €</b>: in reality those crates are simply <b>not baked</b>. In the final plan, the crates a bakery "sends" to N4* are its spare oven capacity.</p></details>' +
-        '<p><b>How many crates does the dummy café N4* order?</b></p>' + numRow('dd', 'd<sub>4</sub> =', 'Add dummy column');
+        '<p><b>How many crates does the dummy café N4* order?</b></p>' + numRow('dd', 'd<sub>4</sub> =', 'Add dummy column') +
+        '<details' + op + '><summary>Why a dummy café?</summary><p>The tableau method only works when supply = demand. So we invent a café <b>N4*</b> that takes the crates nobody ordered. Shipping to it costs <b>0 €</b>: in reality those crates are simply <b>not baked</b>. In the final plan, the crates a bakery "sends" to N4* are its spare oven capacity.</p></details>';
       onEnter('dd');
       task.querySelector('#ok').onclick = function () {
         var d = val('dd');
@@ -131,7 +129,7 @@ G.modes.transport = function (root, cfg, api) {
       var head = '<h3>Step 2 · North‑West‑Corner rule</h3><p><b>Rule:</b> ignore the costs. Always fill the <b>top‑left</b> cell of what is left with as many crates as possible: min(crates the bakery can still bake, crates the café still needs). Row used up → go down. Column served → go right.</p>';
       if (allocs === 0) {
         task.innerHTML = head + lbl('I DO') + say('<p>Top‑left cell: <b>A1 Altona → café N1</b>. Altona can bake <b>' + remS[0] + '</b> crates, N1 ordered <b>' + remD[0] + '</b>.</p><p>Ship min(' + remS[0] + ', ' + remD[0] + ') = <b>' + Math.min(remS[0], remD[0]) + ' crates</b>. N1 is then fully served, so its column is finished: the next corner is <b>one column to the right</b>, A1 → N2. The price of 2 € per crate played no role.</p>') +
-          rem + '<button class="btn" id="ok">Next ▸ place the ' + Math.min(remS[0], remD[0]) + ' crates</button>';
+          '<button class="btn" id="ok">Next ▸ place the ' + Math.min(remS[0], remD[0]) + ' crates</button>' + rem;
         task.querySelector('#ok').onclick = function () { cell(0, 0); };
       } else if (allocs === 1) {
         var i1 = ptr[0], j1 = ptr[1];
@@ -180,9 +178,9 @@ G.modes.transport = function (root, cfg, api) {
         phase = 'pot'; u = []; v = []; startPot(); render();
       };
     } else if (phase === 'pot') {
-      var expl = '<details' + (iter === 0 && !cfg.scaffold ? ' open' : '') + '><summary>What are hidden prices?</summary><p>Give every bakery a number u<sub>i</sub> and every café a number v<sub>j</sub>, chosen so that <b>for every used route, u<sub>i</sub> + v<sub>j</sub> = its cost</b> c<sub>ij</sub> in € per crate. Think of u and v as the plan\'s internal "price split" of each route between the bakery end and the café end.</p><p>One price can be chosen freely (only sums matter), so the standard method fixes <b>v<sub>1</sub> = 0</b>. Then each used route gives the next price: u = c − v, or v = c − u.</p></details>';
+      var expl = '<details' + op + '><summary>What are hidden prices?</summary><p>Give every bakery a number u<sub>i</sub> and every café a number v<sub>j</sub>, chosen so that <b>for every used route, u<sub>i</sub> + v<sub>j</sub> = its cost</b> c<sub>ij</sub> in € per crate. Think of u and v as the plan\'s internal "price split" of each route between the bakery end and the café end.</p><p>One price can be chosen freely (only sums matter), so the standard method fixes <b>v<sub>1</sub> = 0</b>. Then each used route gives the next price: u = c − v, or v = c − u.</p></details>';
       var done = potStep >= order.length;
-      var head2 = '<h3>Step 3 · Hidden prices u, v (iteration ' + (iter + 1) + ')</h3>' + expl;
+      var head2 = '<h3>Step 3 · Hidden prices u, v (iteration ' + (iter + 1) + ')</h3>';
       if (iter === 0 && potStep < doN) {
         var o = order[potStep], other = o.k === 'u' ? 'v' + sub(o.j) + ' = ' + known.v[o.j] : 'u' + sub(o.i) + ' = ' + known.u[o.i];
         task.innerHTML = head2 + lbl('I DO') + say((potStep === 0 ? '<p>Start: <b>v₁ = 0</b> (fixed).</p>' : '') + '<p>Route <b>' + rt(o.i, o.j) + '</b> is used (yellow) and costs <b>' + c[o.i][o.j] + ' €</b> per crate, and ' + other + '. So ' +
@@ -214,8 +212,9 @@ G.modes.transport = function (root, cfg, api) {
           api.fb(fb, 'All hidden prices consistent: every used route\'s cost is split exactly into u + v.', 'good'); render();
         };
       }
+      task.insertAdjacentHTML('beforeend', expl);
     } else if (phase === 'eval') {
-      var head3 = '<h3>Step 4 · Savings f of the unused routes</h3><details' + (iter === 0 && !cfg.scaffold ? ' open' : '') + '><summary>What does f mean?</summary><p>For an unused route, u<sub>i</sub> + v<sub>j</sub> is what that route <i>would</i> cost by the plan\'s hidden prices. Compare with what it really costs:</p><p class="mono"><b>f = u<sub>i</sub> + v<sub>j</sub> − c<sub>ij</sub></b></p><p>f &gt; 0: the route is cheaper than the plan "expects", so <b>each crate sent there saves f €</b>. f &lt; 0: each crate would add |f| €. Used routes always have f = 0.</p></details>';
+      var head3 = '<h3>Step 4 · Savings f of the unused routes</h3>', expl3 = '<details' + op + '><summary>What does f mean?</summary><p>For an unused route, u<sub>i</sub> + v<sub>j</sub> is what that route <i>would</i> cost by the plan\'s hidden prices. Compare with what it really costs:</p><p class="mono"><b>f = u<sub>i</sub> + v<sub>j</sub> − c<sub>ij</sub></b></p><p>f &gt; 0: the route is cheaper than the plan "expects", so <b>each crate sent there saves f €</b>. f &lt; 0: each crate would add |f| €. Used routes always have f = 0.</p></details>';
       if (evalStep === 0) {
         var a = fDemo[0], b2 = fDemo[1], fv = f(a, b2); shownF[a + ',' + b2] = true;
         task.innerHTML = head3 + lbl('I DO') + say('<p>Route <b>' + rt(a, b2) + '</b> is unused. By the hidden prices it would cost u' + sub(a) + ' + v' + sub(b2) + ' = ' + u[a] + ' + ' + sg(v[b2]) + ' = <b>' + (u[a] + v[b2]) + ' €</b>. It really costs <b>' + c[a][b2] + ' €</b> per crate.</p><p>f = ' + (u[a] + v[b2]) + ' − ' + c[a][b2] + ' = <b>' + fv + '</b>. ' + (fv > 0 ? 'Each crate sent there would save ' + fv + ' €.' : fv === 0 ? 'Using it would neither save nor cost anything.' : 'Each crate sent there would make the bill ' + (-fv) + ' € higher. Not this one.') + '</p>') +
@@ -239,10 +238,11 @@ G.modes.transport = function (root, cfg, api) {
           phase = 'done'; api.fb(fb, 'Every f ≤ 0: no unused route can save a single euro. <b>Optimal at ' + cost() + ' € per morning.</b>', 'good'); render();
         };
       }
+      task.insertAdjacentHTML('beforeend', expl3);
     } else if (phase === 'cyc') {
       task.innerHTML = '<h3>Step 5 · Zig‑zag path</h3><p>We push Δ crates onto the new route <b>' + rt(ent[0], ent[1]) + '</b> (+Δ). <b>Click the yellow cells that form the closed loop</b>, then confirm.</p>' +
-        '<details' + (iter === 0 ? ' open' : '') + '><summary>Why alternate + and −?</summary><p>If ' + rt(ent[0], ent[1]) + ' gets +Δ crates, café ' + Cn(ent[1]) + ' receives Δ too many. So a used route in <b>its column</b> must lose Δ (−Δ). That bakery now bakes Δ fewer, so a used route in <b>its row</b> gains Δ (+Δ)… and so on, until the loop returns to ' + R(ent[0]) + '\'s row.</p><p>Each row and column on the loop has one + and one −, so <b>every bakery still bakes the same and every café still gets its order</b>. The loop turns only at used (yellow) cells.</p></details>' +
-        '<button class="btn" id="ok">Confirm path</button>';
+        '<button class="btn" id="ok">Confirm path</button>' +
+        '<details' + op + '><summary>Why alternate + and −?</summary><p>If ' + rt(ent[0], ent[1]) + ' gets +Δ crates, café ' + Cn(ent[1]) + ' receives Δ too many. So a used route in <b>its column</b> must lose Δ (−Δ). That bakery now bakes Δ fewer, so a used route in <b>its row</b> gains Δ (+Δ)… and so on, until the loop returns to ' + R(ent[0]) + '\'s row.</p><p>Each row and column on the loop has one + and one −, so <b>every bakery still bakes the same and every café still gets its order</b>. The loop turns only at used (yellow) cells.</p></details>';
       task.querySelector('#ok').onclick = function () {
         var want = cycle(ent[0], ent[1]), got = Object.keys(sel);
         var same = got.length === want.length && want.every(function (p) { return sel[p[0] + ',' + p[1]]; });
@@ -277,16 +277,17 @@ G.modes.transport = function (root, cfg, api) {
         '<p class="mono" style="font-size:14px">A1→N1 (2 €): 10 · A1→N2 (3 €): 30 · A2→N3 (3 €): 70 · A3→N2 (6 €): 20 · then N4*: A2 20, A3 30<br>cost = 10×2 + 30×3 + 70×3 + 20×6 = 20 + 90 + 210 + 120 = <b>440 €</b></p>' +
         '<p>6 = m + n − 1 basic cells, so MODI can start from it. Greedy (440 €) starts closer to the optimum than NWC (460 €); MODI decides in both cases, and from 440 € one more shift reaches 430 €.</p></details>';
       for (var i3 = 0; i3 < m; i3++) for (var j3 = 0; j3 < n; j3++) if (basic[i3][j3] && X[i3][j3] > 0) plan.push(rt(i3, j3) + ' ' + X[i3][j3] + (cols[j3] === 'N4*' ? ' (not baked)' : ''));
-      task.innerHTML = '<h3>Recap · optimal plan: ' + cost() + ' € per morning</h3><ul class="recap">' +
+      task.innerHTML = '<h3>Recap · optimal plan: ' + cost() + ' € per morning</h3><button class="btn" id="nx">' + (R0.btn || 'Send the plan to the bakeries ▸') + '</button><ul class="recap">' +
         '<li><b>What we computed:</b> the cheapest delivery plan. Costs ' + history.join(' → ') + ' €' + (same ? '' : (R0.refTxt !== undefined ? R0.refTxt : ' (the textbook run, with the 0 placed to the right, goes 460 → 440 → 430 €)')) + '.' + (degenSteps ? ' ' + degenSteps + ' of your steps ' + (degenSteps > 1 ? 'were' : 'was') + ' <b>degenerate</b> (Δ = 0): only the basis changed, the cost did not. That is legal and normal; MODI just needs another round.' : '') + ' Plan: ' + plan.join(', ') + '.' + (cols.indexOf('N4*') >= 0 ? ' The crates "sent" to N4* are spare oven capacity.' : '') + '</li>' +
         '<li><b>Why it works:</b> f is exactly the € saved per crate moved around a loop. When no unused route has f &gt; 0, no shift can save money, so the plan is optimal.</li>' +
         '<li><b>Typical exercise:</b> ' + (R0.drill || 'balance with a dummy (cost 0), NWC or Greedy start and its cost (see below), u and v with v<sub>1</sub> = 0, all f = u + v − c, the zig‑zag path, Δ, the leaving cell and the new cost.') + '</li>' +
         '<li><b>Classic pitfall:</b> ' + (R0.pit || 'the degenerate 0. When a row and a column run out together, the NWC must still place a basic cell holding 0 crates; without it there are fewer than m + n − 1 = ' + (m + n - 1) + ' basic cells and the hidden prices cannot be computed. Also: f &gt; 0 means improving only with f = u + v − c.') + '</li></ul>' +
-        greedy + '<button class="btn" id="nx">' + (R0.btn || 'Send the plan to the bakeries ▸') + '</button>';
+        greedy;
       task.querySelector('#nx').onclick = api.done;
     }
     table();
     if (phase === 'nwc' && allocs > 0) { var cur = tb.querySelector('[data-i="' + ptr[0] + '"][data-j="' + ptr[1] + '"]'); if (cur && allocs === 1) cur.style.outline = '3px dashed #1d4e5a'; }
+    if (api.focus) api.focus(task.querySelector('input,button') || task);
   }
   function startPot() {
     var p = potentials(); order = p.order; potStep = 0; known = { u: {}, v: { 0: 0 } };
