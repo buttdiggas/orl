@@ -8,10 +8,11 @@
       '<span class="stamp">CLASSIFIED · KRANICH F&amp;F</span><h1>Constrained</h1>' +
       '<p style="font-size:18px">Hafenstadt, 1962. The family freight firm leased a giant AI, AURA, from NULLPUNKT Holding. Its plans are confident nonsense, and NULLPUNKT\'s CEO <b>Cassius Vane</b> is waiting to buy the depots for pennies.</p>' +
       '<p>You are the new dispatcher. Your only weapon is a model you understand: build it, solve it by hand, then teach AURA to write it in GAMS.</p>' +
-      '<div class="row">' + (has ? '<button class="btn" id="cont">Continue</button>' : '') + '<button class="btn ' + (has ? 'ghost' : '') + '" id="new">' + (has ? 'New game' : 'Start the first shift') + '</button><button class="btn dark" id="mr">Machine Room (GAMS)</button></div>' +
+      '<div class="row">' + (has ? '<button class="btn" id="cont">Continue</button>' : '') + '<button class="btn ' + (has ? 'ghost' : '') + '" id="new">' + (has ? 'New game' : 'Start the first shift') + '</button><button class="btn dark" id="mr">Machine Room (GAMS)</button><button class="btn dark" id="cr">Cold Run</button></div>' +
       '<p class="muted" style="font-size:14px;margin:0">A game about linear programming, networks and GAMS.</p></div></div></main>';
     if (has) root.querySelector('#cont').onclick = function () { G.go('hub'); };
     root.querySelector('#mr').onclick = function () { G.go('machine'); };
+    root.querySelector('#cr').onclick = function () { G.go('coldrun'); };
     root.querySelector('#new').onclick = function (e) {
       if (has && !armed) { armed = true; e.target.textContent = 'Erase save and restart?'; return; }
       if (has) { G.load({ cash: 1500, stars: {}, done: {}, cards: {}, gams: {} }); G.save(); }
@@ -30,7 +31,7 @@
   G.screens.hub = function (root) {
     var pins = allPins();
     root.innerHTML = G.bar() + '<main class="hub"><div class="board" aria-label="Pinboard map of the Kranich network"><svg></svg></div>' +
-      '<div class="panel"><span class="tag">Mission files</span><h2>The Kranich network</h2><p>Each pin is an episode. Vane\'s black cards mark the ones still under his control. Order is up to you once the prologue is done.</p><div class="eplist">' +
+      '<div class="panel"><span class="tag">Mission files</span><h2>The Kranich network</h2><p>Each pin is an episode. Vane\'s black cards mark the ones still under his control. Order is up to you once the prologue is done.</p><p><button class="btn small dark" id="cr">Cold Run: tasks without hints</button></p><div class="eplist">' +
       pins.map(function (p) {
         var st = S.stars[p.id] || 0, ok = unlocked(p);
         return '<div class="ep ' + (ok ? '' : 'locked') + '"><div class="num">' + p.id + '</div><div><b>' + esc(p.title) + '</b><br><span style="font-size:14px">' + esc(p.teaches) + '</span></div>' +
@@ -38,6 +39,7 @@
             '<span class="tag red" style="margin:0">' + (p.playable ? 'Do the prologue' : 'Next build') + '</span>') + '</div>';
       }).join('') + '</div></div></main>';
     G.wireBar(root);
+    root.querySelector('#cr').onclick = function () { ro.disconnect(); G.go('coldrun'); };
     root.querySelectorAll('[data-ep]').forEach(function (b) { b.onclick = function () { G.playEpisode(root, +b.dataset.ep); }; });
     var svg = root.querySelector('.board svg');
     function draw() {
@@ -99,9 +101,10 @@
 
   function start() {
     if (location.hash === '#new-game') { G.load({ cash: 1500, stars: {}, done: {}, cards: {}, gams: {} }); try { localStorage.removeItem('constrained-save-v1'); } catch (e) {} G.go('title'); return; }
-    G.go(G.fromHash());
+    G.go(route());
   }
-  window.addEventListener('hashchange', function () { var t = G.fromHash(); if (t !== 'title') G.go(t); });
+  function route() { return location.hash === '#cold-run' && G.screens.coldrun ? 'coldrun' : G.fromHash(); }
+  window.addEventListener('hashchange', function () { var t = route(); if (t !== 'title') G.go(t); });
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(function (d) { if (d && d.done) G.load(d); start(); });
   else start();
 }
