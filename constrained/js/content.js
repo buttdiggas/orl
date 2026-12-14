@@ -173,7 +173,7 @@ var Content = (function () {
     [2, 'The Price of Sabotage', [0.36, 0.26], 'Simplex tableau, ≥/= constraints, Big‑M, duality'],
     [5, 'Hidden Prices II', [0.82, 0.52], 'MODI on fresh instances'],
     [6, 'Ping‑Pong Gateway', [0.12, 0.3], 'Facility location (Spin Sports case)'],
-    [7, 'Warehouses of Saxony', [0.86, 0.72], 'UWLP → CWLP, capacities and single sourcing'],
+    [7, 'Warehouses on Fire', [0.86, 0.72], 'UWLP → CWLP, capacities and single sourcing'],
     [8, 'Tariff War', [0.6, 0.6], 'Freight tariffs, SOS1/SOS2'],
     [9, 'Mila\'s Clock', [0.38, 0.78], 'Shortest path LP, SPPRC'],
     [10, 'Six Little Loops', [0.18, 0.82], 'TSP and subtours'],

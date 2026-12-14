@@ -8,6 +8,8 @@ G.modes.transport = function (root, cfg, api) {
   var allocs = 0, order = [], potStep = 0, known = null, evalStep = 0, fDemo = null, fGuide = null, shownF = {}, lastF = 0, lastD = 0, history = [], prevCost = null, degenSteps = 0;
   var first = (function () { try { var s = sessionStorage.getItem('seen-transport'); sessionStorage.setItem('seen-transport', '1'); return !s; } catch (e) { return true; } })();
   var op = first ? ' open' : '';
+  // cfg.start (given start plan, skips balance + NWC), cfg.scaffold ('we' | 'you': less worked help), cfg.title/brief/howto/cost0/recap (text overrides). Unset = Episode 4.
+  var doN = cfg.scaffold === 'we' ? 0 : cfg.scaffold === 'you' ? -1 : 2, fixN = false, R0 = cfg.recap || {};
 
   if (!document.getElementById('tp-css')) {
     var st = document.createElement('style'); st.id = 'tp-css';
@@ -23,24 +25,28 @@ G.modes.transport = function (root, cfg, api) {
     document.head.appendChild(st);
   }
 
-  root.innerHTML = '<div class="panel tp"><span class="tag">Field Ops · Transport tableau</span><h2>Brotzeit bakeries: ovens → cafés</h2>' +
-    '<details class="brief"' + op + '><summary>What\'s going on</summary>' +
+  root.innerHTML = '<div class="panel tp"><span class="tag">Field Ops · Transport tableau</span><h2>' + (cfg.title || 'Brotzeit bakeries: ovens → cafés') + '</h2>' +
+    '<details class="brief"' + op + '><summary>What\'s going on</summary>' + (cfg.brief || (
     '<p><b class="k">The question:</b> every morning three bakeries (A1–A3) bake bread and three cafés (N1–N3) have ordered crates. Which bakery sends how many crates to which café, so that every café gets its order and the delivery bill (in €) is as small as possible?</p>' +
     '<p><b class="k">The idea:</b> first build any legal plan quickly (North‑West‑Corner). Then MODI gives every bakery and café a "hidden price"; these reveal which unused route would save money. Shift crates onto it, repeat until no route saves anything.</p>' +
-    '<p><b class="k">What you\'ll do:</b></p><ol><li>Balance supply and demand with a dummy café.</li><li>Build a start plan with the NWC rule and price it (€).</li><li>Compute hidden prices u, v and the saving f of every unused route.</li><li>Shift Δ crates around a zig‑zag loop. Repeat until no f &gt; 0.</li></ol></details>' +
+    '<p><b class="k">What you\'ll do:</b></p><ol><li>Balance supply and demand with a dummy café.</li><li>Build a start plan with the NWC rule and price it (€).</li><li>Compute hidden prices u, v and the saving f of every unused route.</li><li>Shift Δ crates around a zig‑zag loop. Repeat until no f &gt; 0.</li></ol>')) + '</details>' +
     '<div class="scroll"><table class="tb" id="tb"></table></div>' +
     '<div class="tp-legend" aria-label="Legend"><span><span class="sw b">10<i>2</i></span>small number = € per crate on that route (c<sub>ij</sub>); big number = crates shipped (x<sub>ij</sub>); yellow = route used in the plan (basic)</span>' +
     '<span><span class="sw"><i>4</i><em>f=2</em></span>f = € saved per crate if this unused route is used</span>' +
     '<span><span class="sw p"></span>+Δ crates</span><span><span class="sw mi"></span>−Δ crates</span></div>' +
     '</div><div class="panel tp tp-task"><div id="task"></div><div class="fb" id="fb"></div><div class="row" style="margin-top:10px"><button class="btn small ghost" id="hint">Hint (−€40)</button></div></div>' +
-    '<div class="panel tp" style="align-self:start"><details' + op + '><summary>How to read this tableau</summary><ul>' +
+    '<div class="panel tp" style="align-self:start"><details' + op + '><summary>How to read this tableau</summary><ul>' + (cfg.howto || (
     '<li><b>Rows A1–A3</b> = bakeries (Altona, Barmbek, Harburg). <b>a</b> = crates that bakery can bake per morning (supply).</li>' +
     '<li><b>Columns N1–N3</b> = cafés. <b>d</b> = crates that café ordered (demand). <b>N4*</b> = dummy café (added in step 1).</li>' +
     '<li><b>Cell</b> = route bakery → café. Small grey number top‑right = cost in € per crate. Big number = crates shipped on that route.</li>' +
     '<li><b>Yellow cell</b> = route used in the plan, a <i>basic</i> cell. A basic cell can hold 0 crates (degenerate); it still counts.</li>' +
     '<li><b>u<sub>i</sub>, v<sub>j</sub></b> (MODI, row and column headers) = hidden prices of bakery i and café j. <b>f</b> (bottom‑left, green if positive) = € saved per crate if that unused route is used.</li>' +
-    '<li>Total cost = Σ (€ per crate × crates) over the yellow cells, in € per morning.</li></ul></details></div>';
+    '<li>Total cost = Σ (€ per crate × crates) over the yellow cells, in € per morning.</li>')) + '</ul></details></div>';
   var tb = root.querySelector('#tb'), task = root.querySelector('#task'), fb = root.querySelector('#fb');
+  if (cfg.start) { // balanced instance with a given start plan: x > 0 = basic; too few basic cells → the player places the 0
+    n = dem.length; X = cfg.start.map(function (r) { return r.slice(); }); basic = X.map(function (r) { return r.map(function (x) { return x > 0; }); });
+    phase = [].concat.apply([], basic).filter(Boolean).length < m + n - 1 ? 'fix0' : 'cost0';
+  }
 
   function R(i) { return rows[i].split(' ')[0]; }
   function Cn(j) { return cols[j].split(' ')[0]; }
@@ -145,11 +151,23 @@ G.modes.transport = function (root, cfg, api) {
         '<p>MODI later needs exactly m + n − 1 = ' + m + ' + ' + n + ' − 1 = <b>' + (m + n - 1) + '</b> used (basic) cells: one equation per used route to find the ' + (m + n) + ' hidden prices (one of them fixed). <b>What does the standard rule say?</b></p><div class="opts">' +
         '<button class="opt" data-d="right">Move right and place a 0 in that cell, then continue down</button><button class="opt" data-d="down">Move down and place a 0 in that cell, then continue right</button><button class="opt" data-d="diag">Jump diagonally to the next cell, with no extra entry</button></div>';
       task.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { degen(b.dataset.d); }; });
+    } else if (phase === 'fix0') { // cfg.start with too few positive cells: the player supplies the degenerate 0
+      var nb = 0; basic.forEach(function (r) { r.forEach(function (b) { if (b) nb++; }); });
+      task.innerHTML = '<h3>Count the used routes first</h3><p>This start plan ships crates on <b>' + nb + '</b> routes (yellow). MODI writes one equation u<sub>i</sub> + v<sub>j</sub> = c<sub>ij</sub> per used route and fixes v₁ = 0. Enough equations for every hidden price?</p>' +
+        (fixN ? '<p>' + nb + ' yellow cells, but ' + (m + n - 1) + ' are needed. <b>Click the empty cell that gets the missing 0 crates.</b> It must link the yellow cells into one connected group: a cell whose row and column are already linked through yellow cells would close a loop and add nothing.</p>' :
+          '<p><b>How many used (basic) cells must a plan with m = ' + m + ' bakeries and n = ' + n + ' cafés have?</b></p>' + numRow('nb', 'm + n − 1 =', 'Check'));
+      if (!fixN) {
+        onEnter('nb');
+        task.querySelector('#ok').onclick = function () {
+          if (val('nb') !== m + n - 1) { api.mistake(); return api.fb(fb, 'There are m + n = ' + (m + n) + ' hidden prices (one per bakery, one per café) and one is fixed at v₁ = 0. Each used route gives one equation. How many equations are needed?', 'bad'); }
+          fixN = true; api.fb(fb, m + ' + ' + n + ' − 1 = <b>' + (m + n - 1) + '</b>. The plan shows only ' + nb + ': one basic cell holds <b>0 crates</b> and was never written down.', 'good'); render();
+        };
+      }
     } else if (phase === 'cost0' || phase === 'costN') {
       var terms = [];
       for (var i = 0; i < m; i++) for (var j = 0; j < n; j++) if (basic[i][j]) terms.push(X[i][j] + '×' + c[i][j]);
       task.innerHTML = '<h3>' + (phase === 'cost0' ? 'Start plan complete: what does it cost?' : 'Crates shifted: what does the new plan cost?') + '</h3>' +
-        '<p>Total cost = Σ c<sub>ij</sub>·x<sub>ij</sub>: for every yellow cell, crates × € per crate, then add up. Dummy routes cost 0 €.</p>' +
+        '<p>Total cost = Σ c<sub>ij</sub>·x<sub>ij</sub>: for every yellow cell, crates × € per crate, then add up.' + (cols.indexOf('N4*') >= 0 ? ' Dummy routes cost 0 €.' : '') + '</p>' +
         (phase === 'costN' ? '<p class="muted" style="color:#40525a">Prediction: the old plan cost ' + prevCost + ' €; each of the Δ = ' + lastD + ' crates saves f = ' + lastF + ' €.</p>' : '') +
         numRow('cs', 'Total (€ per morning) =', 'Check');
       onEnter('cs');
@@ -157,22 +175,22 @@ G.modes.transport = function (root, cfg, api) {
         var vv = val('cs');
         if (vv !== cost()) { api.mistake(); return api.fb(fb, 'Not ' + (isNaN(vv) ? 'that' : vv + ' €') + '. Go through the ' + terms.length + ' yellow cells: ' + terms.slice(0, 2).join(' + ') + ' + … (crates × € per crate). Cells with 0 crates or 0 € add nothing.', 'bad'); }
         lastCost = vv; history.push(vv);
-        api.fb(fb, phase === 'cost0' ? 'The NWC start plan costs <b>' + vv + ' € per morning</b>. It is legal (every café gets its order, no bakery over capacity) but it was built blind to prices. Can it be cheaper? MODI will tell.' :
+        api.fb(fb, phase === 'cost0' ? (cfg.cost0 ? cfg.cost0.replace('%', vv) : 'The NWC start plan costs <b>' + vv + ' € per morning</b>. It is legal (every café gets its order, no bakery over capacity) but it was built blind to prices. Can it be cheaper? MODI will tell.') :
           '<b>' + vv + ' €</b> = ' + prevCost + ' − ' + lastF + ' × ' + lastD + '. Exactly the predicted saving: f really is the € saved per crate moved.', 'good');
         phase = 'pot'; u = []; v = []; startPot(); render();
       };
     } else if (phase === 'pot') {
-      var expl = '<details' + (iter === 0 ? ' open' : '') + '><summary>What are hidden prices?</summary><p>Give every bakery a number u<sub>i</sub> and every café a number v<sub>j</sub>, chosen so that <b>for every used route, u<sub>i</sub> + v<sub>j</sub> = its cost</b> c<sub>ij</sub> in € per crate. Think of u and v as the plan\'s internal "price split" of each route between the bakery end and the café end.</p><p>One price can be chosen freely (only sums matter), so the standard method fixes <b>v<sub>1</sub> = 0</b>. Then each used route gives the next price: u = c − v, or v = c − u.</p></details>';
+      var expl = '<details' + (iter === 0 && !cfg.scaffold ? ' open' : '') + '><summary>What are hidden prices?</summary><p>Give every bakery a number u<sub>i</sub> and every café a number v<sub>j</sub>, chosen so that <b>for every used route, u<sub>i</sub> + v<sub>j</sub> = its cost</b> c<sub>ij</sub> in € per crate. Think of u and v as the plan\'s internal "price split" of each route between the bakery end and the café end.</p><p>One price can be chosen freely (only sums matter), so the standard method fixes <b>v<sub>1</sub> = 0</b>. Then each used route gives the next price: u = c − v, or v = c − u.</p></details>';
       var done = potStep >= order.length;
       var head2 = '<h3>Step 3 · Hidden prices u, v (iteration ' + (iter + 1) + ')</h3>' + expl;
-      if (iter === 0 && potStep < 2) {
+      if (iter === 0 && potStep < doN) {
         var o = order[potStep], other = o.k === 'u' ? 'v' + sub(o.j) + ' = ' + known.v[o.j] : 'u' + sub(o.i) + ' = ' + known.u[o.i];
         task.innerHTML = head2 + lbl('I DO') + say((potStep === 0 ? '<p>Start: <b>v₁ = 0</b> (fixed).</p>' : '') + '<p>Route <b>' + rt(o.i, o.j) + '</b> is used (yellow) and costs <b>' + c[o.i][o.j] + ' €</b> per crate, and ' + other + '. So ' +
           (o.k === 'u' ? 'u' + sub(o.i) + ' + ' + sg(known.v[o.j]) + ' = ' + c[o.i][o.j] + ' → <b>u' + sub(o.i) + ' = ' + c[o.i][o.j] + ' − ' + sg(known.v[o.j]) + ' = ' + o.val + '</b>.' : sg(known.u[o.i]) + ' + v' + sub(o.j) + ' = ' + c[o.i][o.j] + ' → <b>v' + sub(o.j) + ' = ' + c[o.i][o.j] + ' − ' + sg(known.u[o.i]) + ' = ' + o.val + '</b>.') + '</p>') +
           '<button class="btn" id="ok">Next ▸ write ' + o.k + sub(o.x) + ' = ' + o.val + ' into the table</button>';
         task.querySelector('#ok').onclick = function () { known[o.k][o.x] = o.val; potStep++; api.fb(fb, '', ''); render(); };
-      } else if (iter === 0 && potStep === 2 && !done) {
-        var g = order[2], gv = g.k === 'u' ? known.v[g.j] : known.u[g.i], nm = g.k + sub(g.x), on = g.k === 'u' ? 'v' + sub(g.j) : 'u' + sub(g.i);
+      } else if (iter === 0 && potStep === doN && !done) {
+        var g = order[doN], gv = g.k === 'u' ? known.v[g.j] : known.u[g.i], nm = g.k + sub(g.x), on = g.k === 'u' ? 'v' + sub(g.j) : 'u' + sub(g.i);
         task.innerHTML = head2 + lbl('WE DO') + '<p>Next used route: <b>' + rt(g.i, g.j) + '</b>, cost <b>' + c[g.i][g.j] + ' €</b> per crate. We know ' + on + ' = ' + gv + '.</p><p>' +
           (g.k === 'u' ? nm + ' + ' + sg(gv) : sg(gv) + ' + ' + nm) + ' = ' + c[g.i][g.j] + '. <b>What is ' + nm + '?</b></p>' + numRow('gp', nm + ' =', 'Check');
         onEnter('gp');
@@ -189,15 +207,15 @@ G.modes.transport = function (root, cfg, api) {
           tb.querySelectorAll('[data-v]').forEach(function (e) { Vv[+e.dataset.v] = parseFloat(String(e.value).replace(/[−–]/g, '-')); });
           var bad = [];
           for (var i = 0; i < m; i++) for (var j = 0; j < n; j++) if (basic[i][j] && U[i] + Vv[j] !== c[i][j]) bad.push(rt(i, j) + ' (costs ' + c[i][j] + ' €, but u + v = ' + (isNaN(U[i] + Vv[j]) ? '?' : U[i] + Vv[j]) + ')');
-          if (bad.length) { api.mistake(); return api.fb(fb, 'These used routes do not add up: ' + bad.join(', ') + '. Work outwards from v₁ = 0: a yellow cell in column N1 gives that row\'s u, then that row\'s yellow cells give more v. Negative prices are fine.', 'bad'); }
-          u = U; v = Vv; phase = 'eval'; evalStep = iter === 0 ? 0 : 2; shownF = iter === 0 ? {} : { all: true };
+          if (bad.length) { api.mistake(); return api.fb(fb, 'These used routes do not add up: ' + bad.join(', ') + '. Work outwards from v₁ = 0: a yellow cell in column ' + Cn(0) + ' gives that row\'s u, then that row\'s yellow cells give more v. Negative prices are fine.', 'bad'); }
+          u = U; v = Vv; phase = 'eval'; evalStep = iter === 0 ? (doN < 0 ? 2 : doN === 0 ? 1 : 0) : 2; shownF = evalStep === 2 ? { all: true } : {};
           var cand = []; for (var i2 = 0; i2 < m; i2++) for (var j2 = 0; j2 < n; j2++) if (!basic[i2][j2]) cand.push([i2, j2]);
           var mx = maxF(); fGuide = mx.f > 0 ? [mx.i, mx.j] : cand[0]; fDemo = cand.filter(function (p) { return !(p[0] === fGuide[0] && p[1] === fGuide[1]); })[0];
           api.fb(fb, 'All hidden prices consistent: every used route\'s cost is split exactly into u + v.', 'good'); render();
         };
       }
     } else if (phase === 'eval') {
-      var head3 = '<h3>Step 4 · Savings f of the unused routes</h3><details' + (iter === 0 ? ' open' : '') + '><summary>What does f mean?</summary><p>For an unused route, u<sub>i</sub> + v<sub>j</sub> is what that route <i>would</i> cost by the plan\'s hidden prices. Compare with what it really costs:</p><p class="mono"><b>f = u<sub>i</sub> + v<sub>j</sub> − c<sub>ij</sub></b></p><p>f &gt; 0: the route is cheaper than the plan "expects", so <b>each crate sent there saves f €</b>. f &lt; 0: each crate would add |f| €. Used routes always have f = 0.</p></details>';
+      var head3 = '<h3>Step 4 · Savings f of the unused routes</h3><details' + (iter === 0 && !cfg.scaffold ? ' open' : '') + '><summary>What does f mean?</summary><p>For an unused route, u<sub>i</sub> + v<sub>j</sub> is what that route <i>would</i> cost by the plan\'s hidden prices. Compare with what it really costs:</p><p class="mono"><b>f = u<sub>i</sub> + v<sub>j</sub> − c<sub>ij</sub></b></p><p>f &gt; 0: the route is cheaper than the plan "expects", so <b>each crate sent there saves f €</b>. f &lt; 0: each crate would add |f| €. Used routes always have f = 0.</p></details>';
       if (evalStep === 0) {
         var a = fDemo[0], b2 = fDemo[1], fv = f(a, b2); shownF[a + ',' + b2] = true;
         task.innerHTML = head3 + lbl('I DO') + say('<p>Route <b>' + rt(a, b2) + '</b> is unused. By the hidden prices it would cost u' + sub(a) + ' + v' + sub(b2) + ' = ' + u[a] + ' + ' + sg(v[b2]) + ' = <b>' + (u[a] + v[b2]) + ' €</b>. It really costs <b>' + c[a][b2] + ' €</b> per crate.</p><p>f = ' + (u[a] + v[b2]) + ' − ' + c[a][b2] + ' = <b>' + fv + '</b>. ' + (fv > 0 ? 'Each crate sent there would save ' + fv + ' €.' : fv === 0 ? 'Using it would neither save nor cost anything.' : 'Each crate sent there would make the bill ' + (-fv) + ' € higher. Not this one.') + '</p>') +
@@ -254,17 +272,17 @@ G.modes.transport = function (root, cfg, api) {
         api.fb(fb, 'Shifted Δ = ' + d + ' crates: ' + rt(e0[0], e0[1]) + ' now carries ' + d + ', and ' + rt(leave[0], leave[1]) + ' drops to 0 and leaves the plan. Every café still gets its order.', 'good'); render();
       };
     } else {
-      var ref = [460, 440, 430], same = history.join() === ref.join(), plan = [];
-      var greedy = '<details' + op + '><summary>The other start: Greedy (cheapest cell first)</summary><p><b>Rule:</b> instead of the top‑left corner, always fill the <b>cheapest</b> cell still open with as many crates as possible. Leave the 0‑€ dummy column N4* until last, otherwise Greedy would "ship" the cheapest crates to nobody first.</p>' +
+      var ref = R0.ref || [460, 440, 430], same = history.join() === ref.join(), plan = [];
+      var greedy = R0.extra !== undefined ? R0.extra : '<details' + op + '><summary>The other start: Greedy (cheapest cell first)</summary><p><b>Rule:</b> instead of the top‑left corner, always fill the <b>cheapest</b> cell still open with as many crates as possible. Leave the 0‑€ dummy column N4* until last, otherwise Greedy would "ship" the cheapest crates to nobody first.</p>' +
         '<p class="mono" style="font-size:14px">A1→N1 (2 €): 10 · A1→N2 (3 €): 30 · A2→N3 (3 €): 70 · A3→N2 (6 €): 20 · then N4*: A2 20, A3 30<br>cost = 10×2 + 30×3 + 70×3 + 20×6 = 20 + 90 + 210 + 120 = <b>440 €</b></p>' +
         '<p>6 = m + n − 1 basic cells, so MODI can start from it. Greedy (440 €) starts closer to the optimum than NWC (460 €); MODI decides in both cases, and from 440 € one more shift reaches 430 €.</p></details>';
       for (var i3 = 0; i3 < m; i3++) for (var j3 = 0; j3 < n; j3++) if (basic[i3][j3] && X[i3][j3] > 0) plan.push(rt(i3, j3) + ' ' + X[i3][j3] + (cols[j3] === 'N4*' ? ' (not baked)' : ''));
       task.innerHTML = '<h3>Recap · optimal plan: ' + cost() + ' € per morning</h3><ul class="recap">' +
-        '<li><b>What we computed:</b> the cheapest delivery plan. Costs ' + history.join(' → ') + ' €' + (same ? '' : ' (the textbook run, with the 0 placed to the right, goes 460 → 440 → 430 €)') + '.' + (degenSteps ? ' ' + degenSteps + ' of your steps ' + (degenSteps > 1 ? 'were' : 'was') + ' <b>degenerate</b> (Δ = 0): only the basis changed, the cost did not. That is legal and normal; MODI just needs another round.' : '') + ' Plan: ' + plan.join(', ') + '. The crates "sent" to N4* are spare oven capacity.</li>' +
+        '<li><b>What we computed:</b> the cheapest delivery plan. Costs ' + history.join(' → ') + ' €' + (same ? '' : (R0.refTxt !== undefined ? R0.refTxt : ' (the textbook run, with the 0 placed to the right, goes 460 → 440 → 430 €)')) + '.' + (degenSteps ? ' ' + degenSteps + ' of your steps ' + (degenSteps > 1 ? 'were' : 'was') + ' <b>degenerate</b> (Δ = 0): only the basis changed, the cost did not. That is legal and normal; MODI just needs another round.' : '') + ' Plan: ' + plan.join(', ') + '.' + (cols.indexOf('N4*') >= 0 ? ' The crates "sent" to N4* are spare oven capacity.' : '') + '</li>' +
         '<li><b>Why it works:</b> f is exactly the € saved per crate moved around a loop. When no unused route has f &gt; 0, no shift can save money, so the plan is optimal.</li>' +
-        '<li><b>Typical exercise:</b> balance with a dummy (cost 0), NWC or Greedy start and its cost (see below), u and v with v<sub>1</sub> = 0, all f = u + v − c, the zig‑zag path, Δ, the leaving cell and the new cost.</li>' +
-        '<li><b>Classic pitfall:</b> the degenerate 0. When a row and a column run out together, the NWC must still place a basic cell holding 0 crates; without it there are fewer than m + n − 1 = ' + (m + n - 1) + ' basic cells and the hidden prices cannot be computed. Also: f &gt; 0 means improving only with f = u + v − c.</li></ul>' +
-        greedy + '<button class="btn" id="nx">Send the plan to the bakeries ▸</button>';
+        '<li><b>Typical exercise:</b> ' + (R0.drill || 'balance with a dummy (cost 0), NWC or Greedy start and its cost (see below), u and v with v<sub>1</sub> = 0, all f = u + v − c, the zig‑zag path, Δ, the leaving cell and the new cost.') + '</li>' +
+        '<li><b>Classic pitfall:</b> ' + (R0.pit || 'the degenerate 0. When a row and a column run out together, the NWC must still place a basic cell holding 0 crates; without it there are fewer than m + n − 1 = ' + (m + n - 1) + ' basic cells and the hidden prices cannot be computed. Also: f &gt; 0 means improving only with f = u + v − c.') + '</li></ul>' +
+        greedy + '<button class="btn" id="nx">' + (R0.btn || 'Send the plan to the bakeries ▸') + '</button>';
       task.querySelector('#nx').onclick = api.done;
     }
     table();
@@ -287,6 +305,13 @@ G.modes.transport = function (root, cfg, api) {
       else { ptr = [i, j + 1]; msg += 'Café ' + Cn(j) + ' has all ' + dem[j] + ' crates → go right. ' + R(i) + ' can still bake ' + remS[i] + '.'; }
       api.fb(fb, msg, 'good');
       render();
+    } else if (phase === 'fix0') {
+      if (!fixN) return api.fb(fb, 'First type how many used cells MODI needs.', '');
+      if (basic[i][j]) return api.fb(fb, rt(i, j) + ' is already used. The missing 0 goes into an empty cell.', 'bad');
+      var loop = cycle(i, j);
+      if (loop.length) { api.mistake(); return api.fb(fb, 'A 0 on ' + rt(i, j) + ' closes a loop with ' + loop.map(function (p) { return rt(p[0], p[1]); }).join(', ') + ': its equation repeats what those routes already say, and the other group of hidden prices still has no link to v₁ = 0. Pick a cell that joins the two groups.', 'bad'); }
+      basic[i][j] = true; X[i][j] = 0; phase = 'cost0';
+      api.fb(fb, rt(i, j) + ' is now a basic cell with <b>0 crates</b>: nothing drives there, but its equation links every bakery and café to v₁ = 0. ' + (m + n - 1) + ' basic cells: MODI can start.', 'good'); render();
     } else if (phase === 'eval') {
       if (evalStep < 2) return api.fb(fb, 'First finish the worked step above.', '');
       if (basic[i][j]) return api.fb(fb, 'This route is already used: u + v = c there, so f = 0 by construction. Pick an empty cell.', 'bad');
@@ -319,7 +344,7 @@ G.modes.transport = function (root, cfg, api) {
       tb.querySelectorAll('[data-u],[data-v]').forEach(function (e) { var k = e.dataset.u !== undefined ? 'u' + e.dataset.u : 'v' + e.dataset.v; if (!e.readOnly && typed[k] !== undefined) e.value = typed[k]; });
       return api.fb(fb, 'One equation: route ' + rt(nxt.i, nxt.j) + ' is used and costs ' + c[nxt.i][nxt.j] + ' €, and ' + oth + '. So <b>' + nxt.k + sub(nxt.x) + ' = ' + nxt.val + '</b> (now filled in). Carry on from there.', '');
     }
-    var msg = { balance: 'Σa − Σd = ' + tS + ' − ' + tD + ' crates.', nwc: 'Current corner: ' + rt(ptr[0], ptr[1]) + ' (row ' + (ptr[0] + 1) + ', column ' + (ptr[1] + 1) + '). Quantity = min(' + (remS ? remS[ptr[0]] : '') + ', ' + (remD ? remD[ptr[1]] : '') + ').', degen: 'The basis needs m + n − 1 cells; the standard method places a 0 either right or down.', cost0: 'Cost = Σ crates × € per crate over the yellow cells.', costN: 'Shortcut: new cost = old cost − f × Δ = ' + prevCost + ' − ' + lastF + ' × ' + lastD + '.',
+    var msg = { fix0: fixN ? 'Find the two groups of yellow cells that are linked by shared rows and columns. The 0 goes in an empty cell with its row in one group and its column in the other.' : 'm + n − 1 = ' + m + ' + ' + n + ' − 1.', balance: 'Σa − Σd = ' + tS + ' − ' + tD + ' crates.', nwc: 'Current corner: ' + rt(ptr[0], ptr[1]) + ' (row ' + (ptr[0] + 1) + ', column ' + (ptr[1] + 1) + '). Quantity = min(' + (remS ? remS[ptr[0]] : '') + ', ' + (remD ? remD[ptr[1]] : '') + ').', degen: 'The basis needs m + n − 1 cells; the standard method places a 0 either right or down.', cost0: 'Cost = Σ crates × € per crate over the yellow cells.', costN: 'Shortcut: new cost = old cost − f × Δ = ' + prevCost + ' − ' + lastF + ' × ' + lastD + '.',
       eval: 'f = u + v − c. Find the largest positive f.', cyc: 'Start at the +Δ cell, go along its column to a yellow cell, then along that row to another yellow cell, and so on until you are back in the starting row.', delta: 'Minimum crate count among the red cells.' }[phase];
     api.fb(fb, msg || '', '');
   };

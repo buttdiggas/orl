@@ -24,7 +24,8 @@
     Content.upcoming.forEach(function (u) { if (!eps[u[0]]) list.push({ id: u[0], title: u[1], pin: u[2], teaches: u[3], blurb: 'Coming in the next build.', playable: false }); });
     return list.sort(function (a, b) { return a.id - b.id; });
   }
-  function unlocked(p) { return p.playable && (p.id === 0 || (S.done[0] && (p.id !== 2 || S.done[1]))); } // Episode 2 builds on Episode 1's pallets
+  var NEEDS = { 2: 1, 5: 4, 11: 10 }; // Ep2 builds on Ep1's pallets, Ep5 on Ep4's MODI, the finale on Ep10's tours
+  function unlocked(p) { return p.playable && (p.id === 0 || (S.done[0] && (!NEEDS[p.id] || S.done[NEEDS[p.id]]))); }
 
   G.screens.hub = function (root) {
     var pins = allPins();
